@@ -364,20 +364,35 @@ function CameraScreen(p: CameraProps) {
     )
   }
 
+  const ready = camState === 'live' && !busy && winding === 0
+  const developDate = new Date(p.unlockAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+
   return (
-    <main className="camera">
-      <header className="cam-top">
-        <div className="cam-id">
-          <div className="cam-tag">{p.title}</div>
-          <div className="cam-event">{p.eventName}</div>
-          <button className="linklike" onClick={p.onChangeName}>Shooting as {p.guestName}</button>
+    <main className="camera body">
+      <header className="plate plate-top">
+        <span className="screw" aria-hidden="true" />
+        <div className={`lamp ${ready ? 'is-on' : ''}`} title={ready ? 'Ready to shoot' : 'Not ready yet'}>
+          <span className="lamp-bulb" aria-hidden="true" />
+          <span className="emboss">{ready ? 'Ready' : 'Wait'}</span>
         </div>
-        <div className={`counter ${low ? 'counter-low' : ''}`} role="status" aria-label={`${p.left} shots left`}>
-          <Odometer value={p.left} low={low} />
-          <span className="counter-label">{p.left === 1 ? 'shot left' : 'shots left'}</span>
+        <div className="plate-right">
+          <div className={`counter-win ${low ? 'is-low' : ''}`} role="status" aria-label={`${p.left} ${p.left === 1 ? 'shot' : 'shots'} left`}>
+            <span className="counter-tick" aria-hidden="true" />
+            <Odometer value={p.left} low={low} />
+          </div>
+          <div className={`wheel ${winding ? 'is-winding' : ''}`} aria-hidden="true">
+            <span className="wheel-ridges" />
+          </div>
         </div>
       </header>
 
+      <section className="wrap">
+        <div className="wrap-band">
+          <span className="wrap-brand">{p.title}</span>
+          <span className="wrap-event">{p.eventName}</span>
+        </div>
+
+      <div className="vf-bezel">
       <div className={`viewfinder ${camState === 'live' ? 'is-live' : ''}`}>
         <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : ''} />
         <div className="vf-vignette" aria-hidden="true" />
@@ -433,30 +448,22 @@ function CameraScreen(p: CameraProps) {
           </div>
         )}
       </div>
+      </div>
 
-      <footer className="cam-bottom">
+        <div className="wrap-print">
+          <p>
+            <b>{p.limit} exposures</b> ISO 400 with flash
+          </p>
+          <p>
+            Do not open. Developed on {developDate} for Gauri and Adi.{' '}
+            <button className="linklike" onClick={p.onChangeName}>Shooting as {p.guestName}</button>
+          </p>
+        </div>
+      </section>
+
+      <footer className="plate plate-bottom">
         <button
-          className="icon-btn"
-          aria-label={sound ? 'Turn shutter sound off' : 'Turn shutter sound on'}
-          aria-pressed={sound}
-          title={sound ? 'Sound on' : 'Sound off'}
-          onClick={() => {
-            setSound(!sound)
-            setSoundState(!sound)
-            buzz(8)
-          }}
-        >
-          {sound ? (
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /><path d="M18.5 5.5a9 9 0 0 1 0 13" /></svg>
-          ) : (
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4z" /><path d="M22 9l-6 6" /><path d="M16 9l6 6" /></svg>
-          )}
-        </button>
-        <button className="shutter" aria-label="Take photo" disabled={busy || camState !== 'live' || winding > 0} onClick={shutter}>
-          <span className="shutter-cap" />
-        </button>
-        <button
-          className="icon-btn"
+          className="knob"
           aria-label="Switch camera"
           title="Switch camera"
           onClick={() => {
@@ -468,6 +475,24 @@ function CameraScreen(p: CameraProps) {
           <span className="flip-icon" style={{ transform: `rotate(${flipTurns * 180}deg)` }}>
             <FlipIcon />
           </span>
+        </button>
+        <div className="shutter-well">
+          <button className="shutter" aria-label="Take photo" disabled={busy || camState !== 'live' || winding > 0} onClick={shutter}>
+            <span className="shutter-cap" />
+          </button>
+        </div>
+        <button
+          className={`slide ${sound ? 'is-on' : ''}`}
+          aria-label="Shutter sound"
+          aria-pressed={sound}
+          onClick={() => {
+            setSound(!sound)
+            setSoundState(!sound)
+            buzz(8)
+          }}
+        >
+          <span className="slide-track" aria-hidden="true"><span className="slide-nub" /></span>
+          <span className="emboss">Sound {sound ? 'on' : 'off'}</span>
         </button>
       </footer>
 

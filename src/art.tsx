@@ -13,21 +13,70 @@ export function Garland() {
 
 export function CameraArt({ tag }: { tag: string }) {
   return (
-    <svg width="230" height="170" viewBox="0 0 230 170" role="img" aria-label="A disposable camera">
-      <rect x="10" y="40" width="210" height="120" rx="16" fill="#f0a020" />
-      <rect x="10" y="118" width="210" height="42" fill="#e08a10" />
-      <rect x="10" y="40" width="210" height="10" rx="5" fill="#ffc35a" />
-      <rect x="28" y="24" width="56" height="24" rx="6" fill="#f0a020" />
-      <rect x="150" y="56" width="50" height="30" rx="5" fill="#3a0d1c" />
-      <rect x="156" y="62" width="38" height="18" rx="3" fill="#fff4e2" opacity=".85" />
-      <circle cx="96" cy="104" r="40" fill="#3a0d1c" />
-      <circle cx="96" cy="104" r="28" fill="#5b1830" />
-      <circle cx="96" cy="104" r="16" fill="#1d050d" />
-      <circle cx="88" cy="96" r="5" fill="#fff4e2" opacity=".7" />
-      <rect x="176" y="18" width="30" height="14" rx="4" fill="#c2185b" />
-      <text x="115" y="152" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="13" fontWeight="700" fill="#3a0d1c">
+    <svg width="280" height="180" viewBox="0 0 280 180" role="img" aria-label="A disposable camera">
+      <defs>
+        <linearGradient id="ca-plastic" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#3a352f" />
+          <stop offset=".5" stopColor="#1c1916" />
+          <stop offset="1" stopColor="#0d0b0a" />
+        </linearGradient>
+        <linearGradient id="ca-wrap" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f8b23a" />
+          <stop offset="1" stopColor="#e08a10" />
+        </linearGradient>
+        <radialGradient id="ca-glass" cx=".4" cy=".35" r=".7">
+          <stop offset="0" stopColor="#5a6a7a" />
+          <stop offset=".45" stopColor="#1a2230" />
+          <stop offset="1" stopColor="#05070a" />
+        </radialGradient>
+        <linearGradient id="ca-flash" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="#fffdf6" />
+          <stop offset="1" stopColor="#d9d3c6" />
+        </linearGradient>
+      </defs>
+      {/* shadow */}
+      <ellipse cx="140" cy="172" rx="118" ry="6" fill="#000" opacity=".35" />
+      {/* shutter button and thumbwheel on top */}
+      <rect x="206" y="18" width="30" height="12" rx="4" fill="#1c1916" />
+      <rect x="208" y="16" width="26" height="6" rx="3" fill="#4a453f" />
+      <rect x="36" y="20" width="34" height="10" rx="2" fill="#141210" />
+      {[38, 42, 46, 50, 54, 58, 62, 66].map((x) => (
+        <rect key={x} x={x} y="20" width="2" height="10" fill="#3e3933" />
+      ))}
+      {/* body */}
+      <rect x="16" y="28" width="248" height="138" rx="14" fill="url(#ca-plastic)" />
+      {/* card wrap */}
+      <rect x="16" y="50" width="248" height="94" fill="url(#ca-wrap)" />
+      <rect x="16" y="50" width="248" height="22" fill="#3a0d1c" />
+      <rect x="16" y="72" width="248" height="3" fill="#c2185b" />
+      <text x="26" y="67" fontFamily="Archivo, 'Arial Narrow', sans-serif" fontStretch="condensed" fontStyle="italic" fontSize="17" fontWeight="900" fill="#f0a020">
         {tag}
       </text>
+      <text x="26" y="136" fontFamily="Archivo, 'Arial Narrow', sans-serif" fontStretch="condensed" fontStyle="italic" fontSize="15" fontWeight="900" fill="#3a0d1c">
+        24 EXP
+      </text>
+      <text x="80" y="136" fontFamily="Archivo, 'Arial Narrow', sans-serif" fontSize="9" fontWeight="700" fill="#3a0d1c">
+        ISO 400
+      </text>
+      {/* viewfinder window */}
+      <rect x="40" y="34" width="26" height="12" rx="3" fill="#05070a" />
+      <rect x="42" y="36" width="10" height="4" rx="1" fill="#5a6a7a" opacity=".7" />
+      {/* flash window */}
+      <rect x="188" y="34" width="62" height="30" rx="4" fill="#0d0b0a" />
+      <rect x="192" y="37" width="54" height="24" rx="2" fill="url(#ca-flash)" />
+      {[198, 204, 210, 216, 222, 228, 234, 240].map((x) => (
+        <rect key={x} x={x} y="37" width="1" height="24" fill="#b8b0a2" opacity=".6" />
+      ))}
+      {/* lens */}
+      <circle cx="150" cy="112" r="34" fill="#0d0b0a" />
+      <circle cx="150" cy="112" r="29" fill="#1c1916" stroke="#3a352f" strokeWidth="2" />
+      <circle cx="150" cy="112" r="19" fill="#0a0908" />
+      <circle cx="150" cy="112" r="13" fill="url(#ca-glass)" />
+      <ellipse cx="145" cy="107" rx="4.5" ry="2.5" fill="#fff" opacity=".55" transform="rotate(-30 145 107)" />
+      {/* flash charge button */}
+      <rect x="216" y="110" width="30" height="20" rx="4" fill="#0d0b0a" />
+      <rect x="219" y="113" width="24" height="14" rx="3" fill="#2a2622" />
+      <circle cx="252" cy="100" r="3" fill="#ff5a1f" />
     </svg>
   )
 }
