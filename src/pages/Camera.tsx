@@ -93,6 +93,7 @@ export default function Camera() {
         title={settings!.title}
         context={[event?.name, location].filter(Boolean).join(' · ')}
         limit={settings!.shot_limit}
+        unlockAt={settings!.unlock_at}
         initial={name}
         onSave={(n) => {
           localStorage.setItem(NAME_KEY, n)
@@ -161,11 +162,12 @@ function Centered({ children }: { children: React.ReactNode }) {
   )
 }
 
-function NameScreen(p: { title: string; context: string; limit: number; initial: string; onSave: (n: string) => void }) {
+function NameScreen(p: { title: string; context: string; limit: number; unlockAt: string; initial: string; onSave: (n: string) => void }) {
   const [value, setValue] = useState(p.initial)
+  const developDate = new Date(p.unlockAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
   return (
     <main className="screen enter">
-      <div className="hero hero-maroon">
+      <div className="hero hero-maroon hero-compact">
         <Garland />
         <div className="drop-in">
           <CameraArt tag={p.title} />
@@ -182,9 +184,24 @@ function NameScreen(p: { title: string; context: string; limit: number; initial:
       >
         <p className="eyebrow">{p.context || p.title}</p>
         <h1>A disposable camera, just for today</h1>
-        <p className="muted">
-          You get {p.limit} shots. You won't see them again: they'll be developed for Gauri and Adi after the wedding.
+        <p className="muted lead">
+          Remember film cameras? You clicked, and saw the photos only when the roll was developed. This one works the
+          same way.
         </p>
+        <ol className="how">
+          <li>
+            <b>{p.limit} clicks for this event</b>
+            <span>Pick your moments. There's no retake and no delete.</span>
+          </li>
+          <li>
+            <b>No peeking</b>
+            <span>Each photo goes straight to Gauri and Adi. It isn't saved on your phone.</span>
+          </li>
+          <li>
+            <b>Developed on {developDate}</b>
+            <span>The couple sees every photo with your name, and a note if you add one.</span>
+          </li>
+        </ol>
         <div className="field">
           <label htmlFor="guest-name">Your name</label>
           <input
