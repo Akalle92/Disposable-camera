@@ -624,3 +624,22 @@ input:not([type=checkbox]):focus, textarea:focus { outline: none; border-color: 
 }
 /* Centre pills with `translate` so the `rise` entrance (which animates `transform`) can't knock them off-centre. */
 .vf-pill { transform: none; translate: -50% 0; z-index: 4; }
+
+/* Gap between a field and the button under it (name screen, thank-you) */
+.screen-body .field { margin-bottom: 28px; }
+.screen-body .field + .error { margin: -18px 0 18px; }
+
+/* Optional note: a pill on the viewfinder, then a bar on the card wrap */
+.vf-pill.vf-note { top: auto; bottom: 18px; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; background: var(--cream); color: var(--ink); box-shadow: 0 6px 18px #0006; }
+.note-bar { display: grid; gap: 6px; padding-top: 10px; }
+.note-bar label { margin: 0; font-size: 12px; font-weight: 700; }
+.note-row { display: flex; gap: 8px; }
+.note-row input { flex: 1; min-width: 0; border: 2px solid var(--ink); background: #fff8ec; font-size: 16px; }
+.note-row .btn { width: auto; margin: 0; padding-left: 18px; padding-right: 18px; }
+.note-bar .linklike { justify-self: start; font-size: 12px; opacity: 1; color: var(--ink); font-weight: 600; }
+.screen-body .note-bar { margin-top: 20px; }
+.screen-body .note-row input { border-color: var(--marigold); background: #fff; }
+
+/* Thank-you screen */
+.thanks-saved { font-weight: 700; color: var(--pink); margin-top: 8px; }
+.thanks-note { align-self: flex-start; margin-top: 20px; font-size: 14px; }

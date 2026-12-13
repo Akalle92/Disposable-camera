@@ -8,7 +8,7 @@ export default function QrCards() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [events, setEvents] = useState<EventRow[]>([])
   const [base, setBase] = useState(window.location.origin + import.meta.env.BASE_URL)
-  const [chosen, setChosen] = useState<string[]>(['mehendi', 'sangeet', 'wedding'])
+  const [chosen, setChosen] = useState<string[]>(['mehendi', 'wedding', 'reception'])
   const [locations, setLocations] = useState('Entrance\nBar\nDance floor\nDining')
   const [cards, setCards] = useState<Card[]>([])
 
@@ -74,7 +74,7 @@ export default function QrCards() {
             <div className="qr" dangerouslySetInnerHTML={{ __html: c.svg }} />
             <p className="qr-cta">Scan for the disposable camera</p>
             <p className="qr-small">
-              {settings?.shot_limit} shots each · add a note to every photo · they develop after the wedding
+              {settings?.shot_limit} shots each · add a note if you like · they develop after the wedding
             </p>
             {c.location && <p className="qr-loc">{c.location}</p>}
           </article>

@@ -7,11 +7,12 @@ import { CameraArt, FlipIcon, Garland, Odometer, Petals, RollArt } from '../art'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
 
 const NAME_KEY = 'dc.guestName'
+const CONTACT_KEY = 'dc.contactSaved'
 
 type Phase = 'loading' | 'error' | 'name' | 'event' | 'camera'
 
 export default function Camera() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const [phase, setPhase] = useState<Phase>('loading')
   const [error, setError] = useState('')
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -19,7 +20,6 @@ export default function Camera() {
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
   const [used, setUsed] = useState(0) // confirmed or reserved on the server
   const [pending, setPending] = useState<PendingShot[]>([])
-  const [rolls, setRolls] = useState<{ slug: string; name: string; used: number }[]>([])
 
   const eventSlug = params.get('e') ?? ''
   const location = params.get('loc')
@@ -49,7 +49,7 @@ export default function Camera() {
         await releaseHeld()
         await refreshPending()
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        setError(e instanceof Error ? e.message : (e as { message?: string })?.message ?? String(e))
         setPhase('error')
       }
     })()
@@ -62,22 +62,6 @@ export default function Camera() {
     else if (!event) setPhase('event')
     else setPhase('camera')
   }, [settings, name, event, phase])
-
-  // When this roll is used up, show how the other rolls stand.
-  const rollFinished =
-    !!settings && phase === 'camera' &&
-    settings.shot_limit - used - pending.filter((p) => p.event === eventSlug && !p.reserved).length <= 0
-  useEffect(() => {
-    if (!rollFinished || !settings) return
-    const list = events.filter((e) => !e.always_visible || e.slug === eventSlug)
-    Promise.all(
-      list.map(async (e) => {
-        if (e.slug === eventSlug) return settings.shot_limit
-        const { data } = await supabase.rpc('my_shot_count', { e: e.slug })
-        return typeof data === 'number' ? data : 0
-      }),
-    ).then((counts) => setRolls(list.map((e, i) => ({ slug: e.slug, name: e.name, used: counts[i] }))))
-  }, [rollFinished, settings, events, eventSlug])
 
   // Keep sending in the background.
   useEffect(() => {
@@ -121,16 +105,8 @@ export default function Camera() {
     return (
       <Centered>
         <p className="eyebrow">{settings!.title}</p>
-        <h1>Which event are you at?</h1>
-        <div className="stack">
-          {events
-            .filter((e) => e.slug !== 'trial' || eventSlug === 'trial')
-            .map((e) => (
-              <button key={e.slug} className="btn btn-outline" onClick={() => setParams({ e: e.slug })}>
-                {e.name}
-              </button>
-            ))}
-        </div>
+        <h1>Scan the QR code at your event</h1>
+        <p className="muted">Each event has its own camera. Look for the cards at the mehendi, the reception or the wedding.</p>
       </Centered>
     )
 
@@ -147,30 +123,34 @@ export default function Camera() {
       waiting={waiting}
       unlockAt={settings!.unlock_at}
       guestName={name}
-      rolls={rolls}
       onChangeName={() => setName('')}
-      onShot={async (blob, note, id) => {
-        const shot: PendingShot = {
+      onShot={async (blob, id) => {
+        await putShot({
           id,
           blob,
           guest_name: name,
           event: eventSlug,
           location,
-          note: note ?? null,
+          note: null,
           taken_at: new Date().toISOString(),
-          held: note === undefined,
-        }
-        if (note === undefined) {
-          await putShot({ ...shot, note: null })
-        } else {
-          const existing = (await allShots()).find((s) => s.id === id)
-          await putShot({ ...(existing ?? shot), note: note || null, held: false })
-          sync()
-        }
+        })
+        await refreshPending()
+        sync()
+      }}
+      onNote={async (id, note) => {
+        await saveNote(id, note)
         await refreshPending()
       }}
     />
   )
+}
+
+/** Adds a note to a shot, whether it is still on the phone or already sent. */
+async function saveNote(id: string, note: string) {
+  const queued = (await allShots()).find((s) => s.id === id)
+  if (queued && !queued.reserved) await putShot({ ...queued, note })
+  const { error } = await supabase.rpc('set_photo_note', { photo_id: id, n: note })
+  if (error && !queued) throw error
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
@@ -233,12 +213,12 @@ type CameraProps = {
   waiting: number
   unlockAt: string
   guestName: string
-  rolls: { slug: string; name: string; used: number }[]
   onChangeName: () => void
-  onShot: (blob: Blob, note: string | undefined, id: string) => Promise<void>
+  onShot: (blob: Blob, id: string) => Promise<void>
+  onNote: (id: string, note: string) => Promise<void>
 }
 
-type Shot = { id: string; blob: Blob; number: number }
+type Shot = { id: string; number: number }
 
 function CameraScreen(p: CameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -248,7 +228,8 @@ function CameraScreen(p: CameraProps) {
   const [camState, setCamState] = useState<'starting' | 'live' | 'fallback'>('starting')
   const [flash, setFlash] = useState(0) // a key, so every shot replays the animation
   const [winding, setWinding] = useState(0) // frame number being wound on, 0 = not winding
-  const [noteFor, setNoteFor] = useState<Shot | null>(null)
+  const [lastShot, setLastShot] = useState<Shot | null>(null) // the frame a note can still be added to
+  const [noteOpen, setNoteOpen] = useState(false)
   const [toast, setToast] = useState<{ key: number; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [sound, setSoundState] = useState(soundOn)
@@ -292,13 +273,16 @@ function CameraScreen(p: CameraProps) {
   const afterCapture = async (blob: Blob) => {
     const id = crypto.randomUUID()
     const number = p.limit - p.left + 1
-    await p.onShot(blob, undefined, id)
+    await p.onShot(blob, id)
+    setNoteOpen(false)
     // advance the film
     setWinding(number)
     windSound()
     buzz([6, 45, 6, 45, 6, 45, 6])
     await wait(520)
-    setNoteFor({ id, blob, number })
+    setWinding(0)
+    setLastShot({ id, number })
+    setToast({ key: Date.now(), text: p.left > 1 ? `Frame ${String(number).padStart(2, '0')} saved` : 'Last frame saved' })
   }
 
   const shutter = async () => {
@@ -316,51 +300,24 @@ function CameraScreen(p: CameraProps) {
     }
   }
 
-  const finishNote = async (note: string) => {
-    if (!noteFor) return
-    await p.onShot(noteFor.blob, note, noteFor.id)
-    const left = p.limit - noteFor.number
-    setNoteFor(null)
-    setWinding(0)
-    setToast({
-      key: Date.now(),
-      text: left > 0 ? `Frame ${String(noteFor.number).padStart(2, '0')} saved${note ? ' with your note' : ''}` : 'Last frame saved',
-    })
+  const saveNote = async (note: string) => {
+    if (!lastShot) return
+    const n = lastShot.number
+    await p.onNote(lastShot.id, note)
+    setNoteOpen(false)
+    setLastShot(null)
+    setToast({ key: Date.now(), text: `Note added to frame ${String(n).padStart(2, '0')}` })
   }
 
-  if (p.left === 0 && !noteFor) {
-    const date = new Date(p.unlockAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
+  if (p.left === 0) {
     return (
-      <main className="screen enter">
-        <div className="hero hero-pink">
-          <Petals />
-          <div className="pop-in">
-            <RollArt label={p.eventName} />
-          </div>
-        </div>
-        <div className="screen-body stagger">
-          <p className="eyebrow">{p.title} · {p.eventName}</p>
-          <h1>That's the whole roll!</h1>
-          <p className="muted">
-            Thank you, {p.guestName}. All {p.limit} shots are off to be developed. Gauri and Adi will see them on {date}.
-          </p>
-          <div className="rolls">
-            {p.rolls.map((r) => (
-              <div key={r.slug} className="roll-row">
-                <span>{r.name}</span>
-                <span className={r.used >= p.limit ? 'roll-done' : 'muted'}>
-                  {r.used >= p.limit ? `${p.limit} of ${p.limit} shot` : r.used ? `${p.limit - r.used} shots left` : 'Fresh roll'}
-                </span>
-              </div>
-            ))}
-          </div>
-          {p.waiting > 0 ? (
-            <p className="tiny muted push">Sending {p.waiting} more… keep this page open for a moment.</p>
-          ) : (
-            <p className="tiny muted push">A fresh roll waits for you at the other events.</p>
-          )}
-        </div>
-      </main>
+      <ThankYou
+        title={p.title}
+        guestName={p.guestName}
+        waiting={p.waiting}
+        lastFrame={lastShot?.number ?? null}
+        onNote={lastShot ? saveNote : null}
+      />
     )
   }
 
@@ -441,6 +398,11 @@ function CameraScreen(p: CameraProps) {
             <p className="film-caption">Exposed. Winding on…</p>
           </div>
         )}
+        {lastShot && !noteOpen && !winding && (
+          <button className="vf-pill vf-note" onClick={() => setNoteOpen(true)}>
+            + Add a note to frame {String(lastShot.number).padStart(2, '0')}
+          </button>
+        )}
         {toast && (
           <div key={toast.key} className="toast" role="status">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
@@ -450,6 +412,9 @@ function CameraScreen(p: CameraProps) {
       </div>
       </div>
 
+        {noteOpen && lastShot ? (
+          <NoteBar number={lastShot.number} onSave={saveNote} onCancel={() => setNoteOpen(false)} />
+        ) : (
         <div className="wrap-print">
           <p>
             <b>{p.limit} exposures</b> ISO 400 with flash
@@ -459,6 +424,7 @@ function CameraScreen(p: CameraProps) {
             <button className="linklike" onClick={p.onChangeName}>Shooting as {p.guestName}</button>
           </p>
         </div>
+        )}
       </section>
 
       <footer className="plate plate-bottom">
@@ -511,92 +477,115 @@ function CameraScreen(p: CameraProps) {
         }}
       />
 
-      {noteFor && <NoteSheet number={noteFor.number} limit={p.limit} onDone={finishNote} />}
     </main>
   )
 }
 
-const STARTERS = [
-  { label: 'Who is in it?', text: 'In this: ' },
-  { label: 'A wish for them', text: 'Wishing you both ' },
-  { label: 'What just happened', text: 'This was right after ' },
-]
-
-function NoteSheet({ number, limit, onDone }: { number: number; limit: number; onDone: (note: string) => Promise<void> }) {
+function NoteBar({ number, onSave, onCancel }: { number: number; onSave: (note: string) => Promise<void>; onCancel: () => void }) {
   const [note, setNote] = useState('')
-  const [state, setState] = useState<'open' | 'saving' | 'closing'>('open')
-  const taRef = useRef<HTMLTextAreaElement>(null)
-  const done = async (n: string) => {
-    if (state !== 'open') return
-    setState('saving')
-    buzz(n ? [10, 60, 18] : 10)
-    await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 380))
-    setState('closing')
-    await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 240))
-    await onDone(n)
-  }
+  const [saving, setSaving] = useState(false)
   return (
-    <div className={`sheet-backdrop ${state === 'closing' ? 'is-closing' : ''}`}>
-      <form
-        className="sheet"
-        onSubmit={(e) => {
-          e.preventDefault()
-          done(note.trim())
-        }}
-      >
-        <span className="sheet-handle" aria-hidden="true" />
-        <p className="eyebrow">Frame {number} of {limit} exposed</p>
-        <label htmlFor="note">Add a note for the couple</label>
-        <textarea
-          ref={taRef}
+    <form
+      className="note-bar"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!note.trim() || saving) return
+        setSaving(true)
+        buzz([10, 60, 18])
+        await onSave(note.trim())
+      }}
+    >
+      <label htmlFor="note">Note on frame {String(number).padStart(2, '0')}</label>
+      <div className="note-row">
+        <input
           id="note"
-          rows={3}
+          autoFocus
           maxLength={280}
           placeholder="Who's in it, or a wish for Gauri and Adi"
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <div className="sheet-meta">
-          <div className="chips">
-            {STARTERS.map((s) => (
-              <button
-                key={s.label}
-                type="button"
-                className="chip"
-                onClick={() => {
-                  buzz(6)
-                  setNote((n) => (n.trim() ? n : s.text))
-                  requestAnimationFrame(() => {
-                    const t = taRef.current
-                    if (t) {
-                      t.focus()
-                      t.setSelectionRange(t.value.length, t.value.length)
-                    }
-                  })
+        <button className="btn btn-gold" type="submit" disabled={!note.trim() || saving}>Add</button>
+      </div>
+      <button type="button" className="linklike" onClick={onCancel}>Not now</button>
+    </form>
+  )
+}
+
+function ThankYou(p: { title: string; guestName: string; waiting: number; lastFrame: number | null; onNote: ((note: string) => Promise<void>) | null }) {
+  const [noteOpen, setNoteOpen] = useState(false)
+  const [saved, setSaved] = useState(() => localStorage.getItem(CONTACT_KEY) === '1')
+  const [value, setValue] = useState('')
+  const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
+  const v = value.trim()
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+  const digits = v.replace(/[\s()-]/g, '')
+  const isPhone = /^\+?\d{8,15}$/.test(digits)
+  const valid = isEmail || isPhone
+  return (
+    <main className="screen enter">
+      <div className="hero hero-pink">
+        <Petals />
+        <div className="pop-in">
+          <RollArt label="Thank you" />
+        </div>
+      </div>
+      <div className="screen-body stagger">
+        <p className="eyebrow">{p.title}</p>
+        <h1>Thank you, {p.guestName}!</h1>
+        <p className="muted">
+          Your roll is off to the darkroom. Once Gauri and Adi have seen every photo, they'll share a few favourites with
+          the guests.
+        </p>
+        {saved ? (
+          <p className="thanks-saved">We'll send the photos your way.</p>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!valid || state === 'saving') return
+              setState('saving')
+              const { error } = await supabase.from('guest_contacts').insert({
+                guest_name: p.guestName,
+                email: isEmail ? v.toLowerCase() : null,
+                whatsapp: isEmail ? null : digits,
+              })
+              if (error) return setState('error')
+              buzz([10, 60, 18])
+              localStorage.setItem(CONTACT_KEY, '1')
+              setSaved(true)
+            }}
+          >
+            <div className="field">
+              <label htmlFor="contact">Email or WhatsApp number</label>
+              <input
+                id="contact"
+                inputMode="email"
+                autoComplete="email"
+                maxLength={120}
+                placeholder="So they can send you the photos"
+                value={value}
+                onChange={(e) => {
+                  setValue(e.target.value)
+                  if (state === 'error') setState('idle')
                 }}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <span className={`tiny count ${note.length > 250 ? 'count-warn' : 'muted'}`}>{280 - note.length} left</span>
-        </div>
-        <div className="row">
-          <button type="button" className="btn btn-ghost" disabled={state !== 'open'} onClick={() => done('')}>
-            Skip note
+              />
+            </div>
+            {state === 'error' && <p className="tiny error">That didn't save. Check your connection and try again.</p>}
+            <button className="btn btn-push" type="submit" disabled={!valid || state === 'saving'}>
+              {state === 'saving' ? 'Saving…' : 'Send me the photos'}
+            </button>
+          </form>
+        )}
+        {p.onNote && p.lastFrame !== null && (noteOpen ? (
+          <NoteBar number={p.lastFrame} onSave={p.onNote} onCancel={() => setNoteOpen(false)} />
+        ) : (
+          <button className="linklike thanks-note" onClick={() => setNoteOpen(true)}>
+            Add a note to frame {String(p.lastFrame).padStart(2, '0')}
           </button>
-          <button type="submit" className={`btn btn-save ${state !== 'open' ? 'is-saved' : ''}`} disabled={state !== 'open'}>
-            {state === 'open' ? (
-              'Save shot'
-            ) : (
-              <>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="tick" d="M5 12l5 5L20 7" /></svg>
-                Saved
-              </>
-            )}
-          </button>
-        </div>
-      </form>
-    </div>
+        ))}
+        {p.waiting > 0 && <p className="tiny muted push">Sending {p.waiting} more… keep this page open for a moment.</p>}
+      </div>
+    </main>
   )
 }

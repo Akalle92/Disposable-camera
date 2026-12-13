@@ -13,7 +13,7 @@ export type PendingShot = {
   note: string | null
   taken_at: string
   reserved?: boolean // row exists on the server
-  held?: boolean // waiting for the guest to finish the note
+  held?: boolean // left from older versions, which waited for a note
 }
 
 const DB = 'disposable-camera'
@@ -59,7 +59,10 @@ async function sendOne(s: PendingShot): Promise<SendResult> {
       if (error.message.includes('SHOT_LIMIT_REACHED')) return 'limit'
       if (error.code !== '23505') return 'retry' // 23505: already reserved on an earlier try
     }
-    await putShot({ ...s, reserved: true })
+    // The guest may have added a note while this was sending.
+    const cur = (await allShots()).find((x) => x.id === s.id) ?? s
+    await putShot({ ...cur, reserved: true })
+    if (cur.note && cur.note !== s.note) await supabase.rpc('set_photo_note', { photo_id: s.id, n: cur.note })
   }
   const path = `${s.event}/${s.id}.jpg`
   const up = await supabase.storage.from('photos').upload(path, s.blob, {

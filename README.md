@@ -1,7 +1,7 @@
 # #AdiGotGauried disposable camera
 
 A wedding "disposable camera" web app. Guests scan a QR card, type their name and get 24 shots per event
-(mehendi, sangeet, wedding). They add a note to each shot and never see the photos again. Ankur, Bhuvi, Gauri
+(mehendi, reception, wedding). Each event has its own QR codes. They can add a note to a shot and never see the photos again. Ankur, Bhuvi, Gauri
 and Adi see everything in a private gallery after the unlock time (29 Dec 2026, 10:00 IST).
 
 Live at **https://akalle92.github.io/Disposable-camera/** (GitHub Pages).
