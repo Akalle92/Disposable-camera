@@ -218,7 +218,7 @@ type CameraProps = {
   onNote: (id: string, note: string) => Promise<void>
 }
 
-type Shot = { id: string; number: number }
+type Shot = { id: string; number: number; url: string }
 
 function CameraScreen(p: CameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -281,7 +281,10 @@ function CameraScreen(p: CameraProps) {
     buzz([6, 45, 6, 45, 6, 45, 6])
     await wait(520)
     setWinding(0)
-    setLastShot({ id, number })
+    setLastShot((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return { id, number, url: URL.createObjectURL(blob) }
+    })
     setToast({ key: Date.now(), text: p.left > 1 ? `Frame ${String(number).padStart(2, '0')} saved` : 'Last frame saved' })
   }
 
@@ -305,7 +308,10 @@ function CameraScreen(p: CameraProps) {
     const n = lastShot.number
     await p.onNote(lastShot.id, note)
     setNoteOpen(false)
-    setLastShot(null)
+    setLastShot((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return null
+    })
     setToast({ key: Date.now(), text: `Note added to frame ${String(n).padStart(2, '0')}` })
   }
 
@@ -315,7 +321,7 @@ function CameraScreen(p: CameraProps) {
         title={p.title}
         guestName={p.guestName}
         waiting={p.waiting}
-        lastFrame={lastShot?.number ?? null}
+        lastFrame={lastShot}
         onNote={lastShot ? saveNote : null}
       />
     )
@@ -403,6 +409,11 @@ function CameraScreen(p: CameraProps) {
             + Add a note to frame {String(lastShot.number).padStart(2, '0')}
           </button>
         )}
+        {noteOpen && lastShot && (
+          <div className="note-overlay">
+            <NoteCard shot={lastShot} onSave={saveNote} onCancel={() => setNoteOpen(false)} />
+          </div>
+        )}
         {toast && (
           <div key={toast.key} className="toast" role="status">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
@@ -412,9 +423,6 @@ function CameraScreen(p: CameraProps) {
       </div>
       </div>
 
-        {noteOpen && lastShot ? (
-          <NoteBar number={lastShot.number} onSave={saveNote} onCancel={() => setNoteOpen(false)} />
-        ) : (
         <div className="wrap-print">
           <p>
             <b>{p.limit} exposures</b> ISO 400 with flash
@@ -424,7 +432,6 @@ function CameraScreen(p: CameraProps) {
             <button className="linklike" onClick={p.onChangeName}>Shooting as {p.guestName}</button>
           </p>
         </div>
-        )}
       </section>
 
       <footer className="plate plate-bottom">
@@ -443,7 +450,7 @@ function CameraScreen(p: CameraProps) {
           </span>
         </button>
         <div className="shutter-well">
-          <button className="shutter" aria-label="Take photo" disabled={busy || camState !== 'live' || winding > 0} onClick={shutter}>
+          <button className="shutter" aria-label="Take photo" disabled={busy || camState !== 'live' || winding > 0 || noteOpen} onClick={shutter}>
             <span className="shutter-cap" />
           </button>
         </div>
@@ -481,12 +488,14 @@ function CameraScreen(p: CameraProps) {
   )
 }
 
-function NoteBar({ number, onSave, onCancel }: { number: number; onSave: (note: string) => Promise<void>; onCancel: () => void }) {
+function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: string) => Promise<void>; onCancel: () => void }) {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
+  const frame = String(shot.number).padStart(2, '0')
+  const left = 280 - note.length
   return (
     <form
-      className="note-bar"
+      className="note-card"
       onSubmit={async (e) => {
         e.preventDefault()
         if (!note.trim() || saving) return
@@ -495,24 +504,34 @@ function NoteBar({ number, onSave, onCancel }: { number: number; onSave: (note: 
         await onSave(note.trim())
       }}
     >
-      <label htmlFor="note">Note on frame {String(number).padStart(2, '0')}</label>
-      <div className="note-row">
-        <input
-          id="note"
-          autoFocus
-          maxLength={280}
-          placeholder="Who's in it, or a wish for Gauri and Adi"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <button className="btn btn-gold" type="submit" disabled={!note.trim() || saving}>Add</button>
+      <div className="note-head">
+        <img className="note-thumb" src={shot.url} alt={`Frame ${frame}`} />
+        <div>
+          <p className="note-frame">Frame {frame}</p>
+          <label htmlFor="note" className="note-title">Write on the back</label>
+        </div>
       </div>
-      <button type="button" className="linklike" onClick={onCancel}>Not now</button>
+      <textarea
+        id="note"
+        autoFocus
+        rows={3}
+        maxLength={280}
+        placeholder="Who's in it, or a wish for Gauri and Adi"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div className="note-actions">
+        <button type="button" className="note-cancel" onClick={onCancel} disabled={saving}>Not now</button>
+        <span className={`note-count ${left < 30 ? 'is-low' : ''}`} aria-live="polite">{left}</span>
+        <button className="btn note-save" type="submit" disabled={!note.trim() || saving}>
+          {saving ? 'Saving…' : 'Add note'}
+        </button>
+      </div>
     </form>
   )
 }
 
-function ThankYou(p: { title: string; guestName: string; waiting: number; lastFrame: number | null; onNote: ((note: string) => Promise<void>) | null }) {
+function ThankYou(p: { title: string; guestName: string; waiting: number; lastFrame: Shot | null; onNote: ((note: string) => Promise<void>) | null }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [saved, setSaved] = useState(() => localStorage.getItem(CONTACT_KEY) === '1')
   const [value, setValue] = useState('')
@@ -578,10 +597,10 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; lastFr
           </form>
         )}
         {p.onNote && p.lastFrame !== null && (noteOpen ? (
-          <NoteBar number={p.lastFrame} onSave={p.onNote} onCancel={() => setNoteOpen(false)} />
+          <NoteCard shot={p.lastFrame} onSave={p.onNote} onCancel={() => setNoteOpen(false)} />
         ) : (
           <button className="linklike thanks-note" onClick={() => setNoteOpen(true)}>
-            Add a note to frame {String(p.lastFrame).padStart(2, '0')}
+            Add a note to frame {String(p.lastFrame.number).padStart(2, '0')}
           </button>
         ))}
         {p.waiting > 0 && <p className="tiny muted push">Sending {p.waiting} more… keep this page open for a moment.</p>}

@@ -631,14 +631,41 @@ input:not([type=checkbox]):focus, textarea:focus { outline: none; border-color: 
 
 /* Optional note: a pill on the viewfinder, then a bar on the card wrap */
 .vf-pill.vf-note { top: auto; bottom: 18px; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; background: var(--cream); color: var(--ink); box-shadow: 0 6px 18px #0006; }
-.note-bar { display: grid; gap: 6px; padding-top: 10px; }
-.note-bar label { margin: 0; font-size: 12px; font-weight: 700; }
-.note-row { display: flex; gap: 8px; }
-.note-row input { flex: 1; min-width: 0; border: 2px solid var(--ink); background: #fff8ec; font-size: 16px; }
-.note-row .btn { width: auto; margin: 0; padding-left: 18px; padding-right: 18px; }
-.note-bar .linklike { justify-self: start; font-size: 12px; opacity: 1; color: var(--ink); font-weight: 600; }
-.screen-body .note-bar { margin-top: 20px; }
-.screen-body .note-row input { border-color: var(--marigold); background: #fff; }
+.note-overlay {
+  position: absolute; inset: 0; z-index: 7; display: flex; align-items: flex-start; justify-content: center;
+  padding: 14px; background: #0d0206b3; backdrop-filter: blur(3px); animation: fadein .2s ease-out;
+  overflow-y: auto;
+}
+.note-card {
+  width: 100%; max-width: 440px; display: grid; gap: 10px; padding: 14px 14px 12px;
+  background: var(--paper); color: var(--ink); border-radius: 6px;
+  box-shadow: 0 14px 34px #0009, 0 0 0 1px #00000014;
+  transform: rotate(-1deg); animation: note-in .32s var(--spring);
+}
+@keyframes note-in { from { transform: translateY(14px) rotate(-3deg) scale(.96); opacity: 0; } }
+.note-head { display: flex; align-items: center; gap: 12px; }
+.note-thumb {
+  width: 58px; height: 58px; object-fit: cover; flex: none;
+  border: 4px solid #fff; border-bottom-width: 10px; border-radius: 2px;
+  box-shadow: 0 3px 8px #0004; transform: rotate(3deg);
+}
+.note-frame { margin: 0; font-family: var(--print); font-style: italic; font-stretch: 75%; font-weight: 800; font-size: 13px; color: var(--pink); text-transform: uppercase; letter-spacing: .04em; }
+.note-title { display: block; margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; line-height: 1.1; color: var(--ink); }
+.note-card textarea {
+  width: 100%; min-height: 96px; resize: none; margin: 0;
+  font-family: var(--hand); font-size: 24px; line-height: 30px; color: var(--ink);
+  padding: 2px 6px 0; border: 0; border-radius: 0;
+  background: transparent repeating-linear-gradient(transparent 0 29px, #e8d3b5 29px 30px);
+  background-attachment: local; box-shadow: none;
+}
+.note-card textarea:focus { box-shadow: none; outline: none; }
+.note-card textarea::placeholder { color: #b89b8a; }
+.note-actions { display: flex; align-items: center; gap: 12px; }
+.note-cancel { background: none; border: 0; padding: 8px 2px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.note-count { margin-left: auto; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.note-count.is-low { color: var(--pink); font-weight: 700; }
+form.note-card .btn.note-save[type=submit] { width: auto; margin: 0; padding-left: 20px; padding-right: 20px; }
+.screen-body .note-card { margin-top: 20px; transform: none; }
 
 /* Thank-you screen */
 .thanks-saved { font-weight: 700; color: var(--pink); margin-top: 8px; }
