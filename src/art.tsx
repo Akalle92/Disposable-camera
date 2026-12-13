@@ -92,6 +92,62 @@ export function MustardField() {
   );
 }
 
+/** A little train crossing the horizon at dusk. Drawn fresh, a nod to the platform scene. */
+export function Train() {
+  const car = (x: number, key: number) => (
+    <g key={key}>
+      <rect x={x} y="10" width="58" height="22" rx="3" fill="#2a0812" />
+      <rect x={x + 2} y="7" width="54" height="4" rx="2" fill="#2a0812" />
+      {[0, 1, 2, 3].map((w) => (
+        <rect key={w} x={x + 6 + w * 13} y="15" width="8" height="7" rx="1" fill="#ffd36b" />
+      ))}
+      <circle cx={x + 12} cy="34" r="4" fill="#2a0812" />
+      <circle cx={x + 46} cy="34" r="4" fill="#2a0812" />
+      <rect x={x + 58} y="24" width="6" height="2" fill="#2a0812" />
+    </g>
+  )
+  return (
+    <div className="train" aria-hidden="true">
+      <svg viewBox="0 0 270 40" width="270" height="40">
+        {[0, 1, 2].map((i) => car(i * 64, i))}
+        <g>
+          <rect x="196" y="14" width="52" height="18" rx="3" fill="#2a0812" />
+          <rect x="226" y="4" width="22" height="16" rx="2" fill="#2a0812" />
+          <rect x="231" y="8" width="11" height="7" rx="1" fill="#ffd36b" />
+          <rect x="204" y="4" width="8" height="12" fill="#2a0812" />
+          <rect x="201" y="2" width="14" height="4" rx="1" fill="#2a0812" />
+          <path d="M248 32 L262 32 L254 22 L248 22 Z" fill="#2a0812" />
+          <circle cx="210" cy="34" r="5" fill="#2a0812" />
+          <circle cx="236" cy="34" r="5" fill="#2a0812" />
+          <circle cx="258" cy="20" r="2.4" fill="#fff4c2" />
+        </g>
+        <g className="train-smoke" fill="#f6dcc8">
+          <circle cx="206" cy="-3" r="4" opacity=".55" />
+          <circle cx="196" cy="-9" r="5.5" opacity=".4" />
+          <circle cx="182" cy="-13" r="7" opacity=".25" />
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+/** A postage stamp with a mustard sprig, for the back of a photo. */
+export function MustardStamp() {
+  return (
+    <svg className="stamp" width="52" height="62" viewBox="0 0 52 62" aria-hidden="true">
+      <rect x="1" y="1" width="50" height="60" fill="#fffaf1" stroke="#e8d3b5" strokeDasharray="3 2" strokeWidth="2" />
+      <rect x="6" y="6" width="40" height="50" fill="#f6c64a" />
+      <rect x="6" y="38" width="40" height="18" fill="#6f9a3a" />
+      <path d="M26 54 Q25 40 27 24" stroke="#3f6b2a" strokeWidth="1.6" fill="none" />
+      <path d="M26 44 Q20 40 17 33" stroke="#3f6b2a" strokeWidth="1.3" fill="none" />
+      <path d="M26 40 Q32 35 35 28" stroke="#3f6b2a" strokeWidth="1.3" fill="none" />
+      {[[27, 22, 4], [23, 18, 3], [31, 18, 3], [17, 31, 3], [35, 26, 3], [27, 14, 2.6]].map(([x, y, r], i) => (
+        <circle key={i} cx={x} cy={y} r={r} fill={i % 2 ? '#e6a912' : '#ffd23a'} stroke="#c2185b" strokeWidth=".6" />
+      ))}
+    </svg>
+  )
+}
+
 export function CameraArt({ tag }: { tag: string }) {
   return (
     <svg

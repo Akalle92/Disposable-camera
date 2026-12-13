@@ -1,3 +1,4 @@
+import { MustardField } from '../art'
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { loadConfig, type EventRow, type Settings } from '../lib/supabase'
@@ -70,13 +71,14 @@ export default function QrCards() {
         {cards.map((c) => (
           <article className="qr-card" key={c.url}>
             <p className="eyebrow">{settings?.title}</p>
-            <h2>{c.event.name}</h2>
+            <h2 className="filmi">{c.event.name}</h2>
             <div className="qr" dangerouslySetInnerHTML={{ __html: c.svg }} />
             <p className="qr-cta">Scan for the disposable camera</p>
             <p className="qr-small">
               {settings?.shot_limit} shots each · add a note if you like · they develop after the wedding
             </p>
             {c.location && <p className="qr-loc">{c.location}</p>}
+            <MustardField />
           </article>
         ))}
       </section>

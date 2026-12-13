@@ -702,3 +702,42 @@ h1.filmi { font-size: 36px; }
 .g-band h1.filmi { font-size: 48px; }
 .g-line { text-align: left; margin: 0 0 10px; font-size: 23px; max-width: none; }
 @media (prefers-reduced-motion: reduce) { .mustard-row { animation: none; } }
+
+/* DDLJ, part two: dusk over the fields, a passing train, a postcard stamp */
+:root { color-scheme: only light; --simran: #6f9a3a; }
+.hero-dusk, .g-band.hero-dusk {
+  background: linear-gradient(180deg, #3a0d1c 0%, #6b1a3c 38%, #b8405a 62%, #ec7d3c 80%, #f6c64a 100%);
+}
+.train { position: absolute; left: 0; bottom: 50px; width: 270px; height: 40px; pointer-events: none; animation: train-run 26s linear infinite; }
+.train svg { display: block; width: 216px; height: 32px; overflow: visible; }
+@keyframes train-run { from { transform: translateX(-240px); } to { transform: translateX(calc(100vw + 20px)); } }
+.train-smoke circle { animation: puff 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.train-smoke circle:nth-child(2) { animation-delay: .4s; }
+.train-smoke circle:nth-child(3) { animation-delay: .8s; }
+@keyframes puff { 0% { transform: scale(.6); } 100% { transform: scale(1.4) translateY(-4px); } }
+.hero-dusk .drop-in, .hero-dusk .pop-in { position: relative; z-index: 2; }
+.hero-dusk .mustard { z-index: 1; }
+.hero-dusk .petals { z-index: 3; }
+.g-field .train { bottom: 48px; }
+
+/* Postcard: stamp and postmark on the note card */
+.note-head { position: relative; }
+.note-post { margin-left: auto; position: relative; flex: none; width: 64px; height: 66px; }
+.stamp { position: absolute; right: 0; top: 0; transform: rotate(4deg); filter: drop-shadow(0 1px 1px #0002); }
+.postmark {
+  position: absolute; left: -10px; bottom: -4px; width: 52px; height: 52px; border-radius: 50%;
+  border: 1.5px solid #c2185bb3; color: #c2185bcc; display: grid; place-items: center; text-align: center;
+  font-family: var(--print); font-weight: 800; font-size: 8px; line-height: 1.15; transform: rotate(-14deg);
+  background: transparent;
+}
+
+/* QR cards: filmi title and a strip of field at the foot */
+.qr-card { position: relative; overflow: hidden; padding-bottom: 76px; }
+.qr-card .mustard { height: 56px; }
+.qr-card .mustard svg { width: 280px; height: 56px; }
+.qr-card h2.filmi { font-size: 34px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .train { animation: none; transform: translateX(30vw); }
+  .train-smoke circle { animation: none; }
+}

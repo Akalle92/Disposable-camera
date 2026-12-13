@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ensureGuestSession, loadConfig, supabase, type EventRow, type Settings } from '../lib/supabase'
 import { allShots, flushQueue, putShot, releaseHeld, type PendingShot } from '../lib/queue'
 import { captureFrame, compressFile } from '../lib/image'
-import { CameraArt, FlipIcon, Garland, MustardField, Odometer, Petals, RollArt } from '../art'
+import { CameraArt, FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
 
 const NAME_KEY = 'dc.guestName'
@@ -167,8 +167,9 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
   const developDate = new Date(p.unlockAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
   return (
     <main className="screen enter">
-      <div className="hero hero-maroon hero-compact hero-field">
+      <div className="hero hero-dusk hero-compact hero-field">
         <Garland />
+        <Train />
         <div className="drop-in">
           <CameraArt tag={p.title} />
         </div>
@@ -528,6 +529,10 @@ function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: strin
           <p className="note-frame">Frame {frame}</p>
           <label htmlFor="note" className="note-title">Write on the back</label>
         </div>
+        <div className="note-post" aria-hidden="true">
+          <MustardStamp />
+          <span className="postmark">Gauri &amp; Adi<br />28 · 12</span>
+        </div>
       </div>
       <textarea
         id="note"
@@ -561,18 +566,20 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; lastFr
   const valid = isEmail || isPhone
   return (
     <main className="screen enter">
-      <div className="hero hero-pink">
+      <div className="hero hero-dusk hero-field">
         <Petals />
+        <Train />
         <div className="pop-in">
           <RollArt label="Thank you" />
         </div>
+        <MustardField />
       </div>
       <div className="screen-body stagger">
         <p className="eyebrow">{p.title}</p>
         <h1 className="filmi">Thank you, {p.guestName}!</h1>
         <p className="muted">
-          Your roll is off to the darkroom. Once Gauri and Adi have seen every photo, they'll share a few favourites with
-          the guests.
+          Your roll is on the train to the darkroom, and it gets there on 29 December. Once Gauri and Adi have seen every
+          photo, they'll share a few favourites with the guests.
         </p>
         {saved ? (
           <p className="thanks-saved">We'll send the photos your way.</p>

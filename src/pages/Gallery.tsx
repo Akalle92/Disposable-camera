@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import JSZip from 'jszip'
-import { DateStamp, DownloadIcon, Garland, MustardField, PrintsArt } from '../art'
+import { DateStamp, DownloadIcon, Garland, MustardField, PrintsArt, Train } from '../art'
 import { buzz } from '../lib/fx'
 import { loadConfig, supabase, type EventRow, type Photo, type Settings } from '../lib/supabase'
 
@@ -215,8 +215,9 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
 
   return (
     <Shell wide>
-      <header className="g-band g-field">
+      <header className="g-band g-field hero-dusk">
         <Garland />
+        <Train />
         <MustardField />
         <div className="g-head">
           <div>
