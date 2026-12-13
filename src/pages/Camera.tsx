@@ -7,6 +7,7 @@ import { CameraArt, FlipIcon, Garland, MustardField, MustardStamp, Odometer, Pet
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
 
 const NAME_KEY = 'dc.guestName'
+const WELCOMED_KEY = 'dc.welcomed'
 const CONTACT_KEY = 'dc.contactSaved'
 
 type Phase = 'loading' | 'error' | 'name' | 'event' | 'camera'
@@ -18,6 +19,13 @@ export default function Camera() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [events, setEvents] = useState<EventRow[]>([])
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
+  const [welcomed, setWelcomed] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(WELCOMED_KEY) ?? '[]')
+    } catch {
+      return []
+    }
+  })
   const [used, setUsed] = useState(0) // confirmed or reserved on the server
   const [pending, setPending] = useState<PendingShot[]>([])
 
@@ -58,10 +66,11 @@ export default function Camera() {
   // Decide which screen to show.
   useEffect(() => {
     if (!settings || phase === 'error') return
-    if (!name.trim()) setPhase('name')
+    // The welcome shows once at each event, with the name already filled in after the first time.
+    if (!name.trim() || (event && !welcomed.includes(event.slug))) setPhase('name')
     else if (!event) setPhase('event')
     else setPhase('camera')
-  }, [settings, name, event, phase])
+  }, [settings, name, event, phase, welcomed])
 
   // Keep sending in the background.
   useEffect(() => {
@@ -98,6 +107,11 @@ export default function Camera() {
         onSave={(n) => {
           localStorage.setItem(NAME_KEY, n)
           setName(n)
+          if (event && !welcomed.includes(event.slug)) {
+            const next = [...welcomed, event.slug]
+            localStorage.setItem(WELCOMED_KEY, JSON.stringify(next))
+            setWelcomed(next)
+          }
         }}
       />
     )
