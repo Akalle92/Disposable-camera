@@ -172,7 +172,6 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
         <div className="drop-in">
           <CameraArt tag={p.title} />
         </div>
-        <p className="hero-line">Raj and Simran had the mustard fields. Gauri and Adi have you.</p>
         <MustardField />
       </div>
       <form
