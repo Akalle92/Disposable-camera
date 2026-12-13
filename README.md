@@ -1,4 +1,4 @@
-# #AdiGotGauried disposable camera
+# Gauri & Aditya 2026 disposable camera
 
 A wedding "disposable camera" web app. Guests scan a QR card, type their name and get 24 shots per event
 (mehendi, reception, wedding). Each event has its own QR codes. They can add a note to a shot and never see the photos again. Ankur, Bhuvi, Gauri
@@ -30,7 +30,7 @@ Every push to `main` builds and deploys through `.github/workflows/pages.yml`
 ## Changing things later
 
 ```sql
-update public.settings set shot_limit = 24, unlock_at = '2026-12-29 10:00+05:30', title = '#AdiGotGauried';
+update public.settings set shot_limit = 24, unlock_at = '2026-12-29 10:00+05:30', title = 'Gauri & Aditya 2026';
 ```
 
 For a trial run, use cards for the `trial` event: viewers can see trial photos before the unlock.
