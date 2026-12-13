@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ensureGuestSession, loadConfig, supabase, type EventRow, type Settings } from '../lib/supabase'
 import { allShots, flushQueue, putShot, releaseHeld, type PendingShot } from '../lib/queue'
 import { captureFrame, compressFile } from '../lib/image'
-import { CameraArt, FlipIcon, Garland, Odometer, Petals, RollArt } from '../art'
+import { CameraArt, FlipIcon, Garland, MustardField, Odometer, Petals, RollArt } from '../art'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
 
 const NAME_KEY = 'dc.guestName'
@@ -167,11 +167,13 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
   const developDate = new Date(p.unlockAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
   return (
     <main className="screen enter">
-      <div className="hero hero-maroon hero-compact">
+      <div className="hero hero-maroon hero-compact hero-field">
         <Garland />
         <div className="drop-in">
           <CameraArt tag={p.title} />
         </div>
+        <p className="hero-line">Raj and Simran had the mustard fields. Gauri and Adi have you.</p>
+        <MustardField />
       </div>
       <form
         className="screen-body stagger"
@@ -183,7 +185,7 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
         }}
       >
         <p className="eyebrow">{p.context || p.title}</p>
-        <h1>A disposable camera, just for today</h1>
+        <h1 className="filmi">A disposable camera, just for today</h1>
         <p className="muted lead">
           Remember film cameras? You clicked, and saw the photos only when the roll was developed. This one works the
           same way.
@@ -568,7 +570,7 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; lastFr
       </div>
       <div className="screen-body stagger">
         <p className="eyebrow">{p.title}</p>
-        <h1>Thank you, {p.guestName}!</h1>
+        <h1 className="filmi">Thank you, {p.guestName}!</h1>
         <p className="muted">
           Your roll is off to the darkroom. Once Gauri and Adi have seen every photo, they'll share a few favourites with
           the guests.

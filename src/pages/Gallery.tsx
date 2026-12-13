@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import JSZip from 'jszip'
-import { DateStamp, DownloadIcon, Garland, PrintsArt } from '../art'
+import { DateStamp, DownloadIcon, Garland, MustardField, PrintsArt } from '../art'
 import { buzz } from '../lib/fx'
 import { loadConfig, supabase, type EventRow, type Photo, type Settings } from '../lib/supabase'
 
@@ -215,12 +215,14 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
 
   return (
     <Shell wide>
-      <header className="g-band">
+      <header className="g-band g-field">
         <Garland />
+        <MustardField />
         <div className="g-head">
           <div>
             <p className="eyebrow">{settings.title}</p>
-            <h1>Developed photos</h1>
+            <h1 className="filmi">Developed photos</h1>
+            <p className="hero-line g-line">Ja Gauri, ja. Every frame your guests took is here.</p>
             <p className="muted">
               {photos ? `${photos.length} photos from ${guests.length} guests, ${photos.filter((p) => p.note).length} with notes` : 'Loading photos…'}
               {!unlocked && '. Only trial photos show until the gallery unlocks.'}
