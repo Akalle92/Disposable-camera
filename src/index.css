@@ -741,3 +741,12 @@ h1.filmi { font-size: 36px; }
   .train { animation: none; transform: translateX(30vw); }
   .train-smoke circle { animation: none; }
 }
+
+/* Painted billboard of the couple on the welcome screen */
+.billboard {
+  margin: 0; width: min(64vw, 250px); padding: 6px;
+  background: #f6e7c8; border-radius: 4px;
+  box-shadow: 0 0 0 3px #3a0d1c, 0 16px 34px #00000080;
+  rotate: -1.5deg;
+}
+.billboard img { display: block; width: 100%; height: auto; border-radius: 2px; }

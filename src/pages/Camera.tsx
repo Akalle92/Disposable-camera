@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { ensureGuestSession, loadConfig, supabase, type EventRow, type Settings } from '../lib/supabase'
 import { allShots, flushQueue, putShot, releaseHeld, type PendingShot } from '../lib/queue'
 import { captureFrame, compressFile } from '../lib/image'
-import { CameraArt, FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
+import { FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
+import billboard from '../assets/billboard.webp'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
 
 const NAME_KEY = 'dc.guestName'
@@ -184,9 +185,14 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
       <div className="hero hero-dusk hero-compact hero-field">
         <Garland />
         <Train />
-        <div className="drop-in">
-          <CameraArt tag={p.title} />
-        </div>
+        <figure className="drop-in billboard">
+          <img
+            src={billboard}
+            width={520}
+            height={690}
+            alt="A painted film poster of Gauri and Adi in a mustard field, with Adi playing the mandolin"
+          />
+        </figure>
         <MustardField />
       </div>
       <form
