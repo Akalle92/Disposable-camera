@@ -270,7 +270,8 @@ function CameraScreen(p: CameraProps) {
   const [camState, setCamState] = useState<'starting' | 'live' | 'fallback'>('starting')
   const [flash, setFlash] = useState(0) // a key, so every shot replays the animation
   const [winding, setWinding] = useState(0) // frame number being wound on, 0 = not winding
-  const [lastShot, setLastShot] = useState<Shot | null>(null) // the frame a note can still be added to
+  const [frames, setFrames] = useState<Shot[]>([]) // this visit's frames that don't have a note yet, newest last
+  const [camKey, setCamKey] = useState(0) // bump to restart the camera
   const [noteOpen, setNoteOpen] = useState(false)
   const [toast, setToast] = useState<{ key: number; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -302,7 +303,7 @@ function CameraScreen(p: CameraProps) {
       cancelled = true
       stream?.getTracks().forEach((t) => t.stop())
     }
-  }, [facing, p.left === 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [facing, camKey, p.left === 0]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!toast) return
@@ -323,11 +324,16 @@ function CameraScreen(p: CameraProps) {
     buzz([6, 45, 6, 45, 6, 45, 6])
     await wait(520)
     setWinding(0)
-    setLastShot((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url)
-      return { id, number, url: URL.createObjectURL(blob) }
+    setFrames((prev) => {
+      const next = [...prev, { id, number, url: URL.createObjectURL(blob) }]
+      next.slice(0, -24).forEach((f) => URL.revokeObjectURL(f.url))
+      return next.slice(-24)
     })
-    setToast({ key: Date.now(), text: p.left > 1 ? `Frame ${String(number).padStart(2, '0')} saved` : 'Last frame saved' })
+    const after = p.left - 1
+    setToast({
+      key: Date.now(),
+      text: after === 0 ? 'Last frame saved' : `Frame ${String(number).padStart(2, '0')} saved${after <= 3 ? ` · ${after} left` : ''}`,
+    })
   }
 
   const shutter = async () => {
@@ -345,14 +351,27 @@ function CameraScreen(p: CameraProps) {
     }
   }
 
-  const saveNote = async (note: string, voice: Recording | null) => {
-    if (!lastShot) return
-    const n = lastShot.number
-    await p.onNote(lastShot.id, note, voice)
+  // Recording a voice note can pause the camera on some phones; bring it back.
+  const resumeCamera = () => {
+    const v = videoRef.current
+    const stream = v?.srcObject as MediaStream | null
+    if (!v || !stream) return
+    if (stream.getVideoTracks().some((t) => t.readyState === 'ended')) setCamKey((k) => k + 1)
+    else if (v.paused) v.play().catch(() => setCamKey((k) => k + 1))
+  }
+
+  const closeNote = () => {
     setNoteOpen(false)
-    setLastShot((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url)
-      return null
+    resumeCamera()
+  }
+
+  const saveNote = async (shot: Shot, note: string, voice: Recording | null) => {
+    const n = shot.number
+    await p.onNote(shot.id, note, voice)
+    closeNote()
+    setFrames((prev) => {
+      URL.revokeObjectURL(shot.url)
+      return prev.filter((f) => f.id !== shot.id)
     })
     const what = note && voice ? 'Note and voice note' : voice ? 'Voice note' : 'Note'
     setToast({ key: Date.now(), text: `${what} added to frame ${String(n).padStart(2, '0')}` })
@@ -364,8 +383,8 @@ function CameraScreen(p: CameraProps) {
         title={p.title}
         guestName={p.guestName}
         waiting={p.waiting}
-        lastFrame={lastShot}
-        onNote={lastShot ? saveNote : null}
+        frames={frames}
+        onNote={saveNote}
       />
     )
   }
@@ -410,7 +429,7 @@ function CameraScreen(p: CameraProps) {
             <span className="dot" /> Sending {p.waiting}
           </span>
         )}
-        {low && camState === 'live' && !winding && (
+        {low && camState === 'live' && !winding && frames.length === 0 && (
           <span className="vf-pill vf-pill-low">
             {p.left === 1 ? 'Last shot. Make it count!' : `${p.left} shots left. Make them count`}
           </span>
@@ -447,14 +466,15 @@ function CameraScreen(p: CameraProps) {
             <p className="film-caption">Exposed. Winding on…</p>
           </div>
         )}
-        {lastShot && !noteOpen && !winding && (
+        {frames.length > 0 && !noteOpen && !winding && (
           <button className="vf-pill vf-note" onClick={() => setNoteOpen(true)}>
-            + Add a note to frame {String(lastShot.number).padStart(2, '0')}
+            + Add a note to frame {String(frames[frames.length - 1].number).padStart(2, '0')}
+            {frames.length > 1 && <span className="vf-note-more"> or {frames.length - 1} more</span>}
           </button>
         )}
-        {noteOpen && lastShot && (
+        {noteOpen && frames.length > 0 && (
           <div className="note-overlay">
-            <NoteCard shot={lastShot} onSave={saveNote} onCancel={() => setNoteOpen(false)} />
+            <NoteCard frames={frames} onSave={saveNote} onCancel={closeNote} />
           </div>
         )}
         {toast && (
@@ -531,7 +551,9 @@ function CameraScreen(p: CameraProps) {
   )
 }
 
-function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: string, voice: Recording | null) => Promise<void>; onCancel: () => void }) {
+function NoteCard({ frames, onSave, onCancel }: { frames: Shot[]; onSave: (shot: Shot, note: string, voice: Recording | null) => Promise<void>; onCancel: () => void }) {
+  const [pick, setPick] = useState(frames[frames.length - 1].id)
+  const shot = frames.find((f) => f.id === pick) ?? frames[frames.length - 1]
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const voice = useRecorder()
@@ -547,7 +569,7 @@ function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: strin
         if (!ready || saving) return
         setSaving(true)
         buzz([10, 60, 18])
-        await onSave(note.trim(), voice.rec)
+        await onSave(shot, note.trim(), voice.rec)
       }}
     >
       <div className="note-head">
@@ -561,6 +583,24 @@ function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: strin
           <span className="postmark">Gauri &amp; Adi<br />28 · 12</span>
         </div>
       </div>
+      {frames.length > 1 && (
+        <div className="note-frames" role="radiogroup" aria-label="Which frame">
+          {[...frames].reverse().map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={f.id === shot.id}
+              className={`note-pick ${f.id === shot.id ? 'is-on' : ''}`}
+              onClick={() => setPick(f.id)}
+              disabled={saving}
+            >
+              <img src={f.url} alt="" />
+              <span>{String(f.number).padStart(2, '0')}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <textarea
         id="note"
         rows={3}
@@ -632,7 +672,7 @@ function MicIcon() {
   )
 }
 
-function ThankYou(p: { title: string; guestName: string; waiting: number; lastFrame: Shot | null; onNote: ((note: string, voice: Recording | null) => Promise<void>) | null }) {
+function ThankYou(p: { title: string; guestName: string; waiting: number; frames: Shot[]; onNote: (shot: Shot, note: string, voice: Recording | null) => Promise<void> }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [saved, setSaved] = useState(() => localStorage.getItem(CONTACT_KEY) === '1')
   const [value, setValue] = useState('')
@@ -699,11 +739,12 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; lastFr
             </button>
           </form>
         )}
-        {p.onNote && p.lastFrame !== null && (noteOpen ? (
-          <NoteCard shot={p.lastFrame} onSave={p.onNote} onCancel={() => setNoteOpen(false)} />
+        {p.frames.length > 0 && (noteOpen ? (
+          <NoteCard frames={p.frames} onSave={async (f, n, v) => { await p.onNote(f, n, v); setNoteOpen(false) }} onCancel={() => setNoteOpen(false)} />
         ) : (
           <button className="linklike thanks-note" onClick={() => setNoteOpen(true)}>
-            Add a note to frame {String(p.lastFrame.number).padStart(2, '0')}
+            Add a note to frame {String(p.frames[p.frames.length - 1].number).padStart(2, '0')}
+            {p.frames.length > 1 ? ` or ${p.frames.length - 1} more` : ''}
           </button>
         ))}
         {p.waiting > 0 && <p className="tiny muted push">Sending {p.waiting} more… keep this page open for a moment.</p>}

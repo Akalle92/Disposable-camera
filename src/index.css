@@ -773,3 +773,13 @@ h1.filmi { font-size: 36px; }
 .voice-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--pink); }
 .lb-voice { width: 100%; height: 40px; margin: 6px 0 4px; }
 @media (prefers-reduced-motion: reduce) { .voice-meter span { transition: none; } }
+
+/* Note on any frame from this visit, not just the last one */
+.vf-note-more { font-weight: 500; opacity: .7; }
+.note-frames { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px; scrollbar-width: none; }
+.note-frames::-webkit-scrollbar { display: none; }
+.note-pick { position: relative; flex: none; width: 48px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; opacity: .55; }
+.note-pick img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; display: block; }
+.note-pick span { position: absolute; right: 2px; bottom: 2px; padding: 0 3px; border-radius: 3px; background: #000a; color: #fff; font-family: var(--mono); font-size: 10px; line-height: 14px; }
+.note-pick.is-on { border-color: var(--pink); opacity: 1; }
+.note-pick:focus-visible { outline: 3px solid var(--marigold); outline-offset: 1px; }
