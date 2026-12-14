@@ -193,8 +193,8 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
           <img
             src={billboard}
             width={520}
-            height={690}
-            alt="A painted film poster of Gauri and Adi in a mustard field, with Adi playing the mandolin"
+            height={697}
+            alt="A painting of Gauri and Adi dancing at their mehendi under marigold garlands and lanterns"
           />
         </figure>
         <MustardField />
