@@ -28,14 +28,16 @@ export type PendingVoice = {
 const DB = 'disposable-camera'
 const STORE = 'pending'
 const VOICES = 'voices'
+const FRAMES = 'frames'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2)
+    const req = indexedDB.open(DB, 3)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
       if (!db.objectStoreNames.contains(VOICES)) db.createObjectStore(VOICES, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(FRAMES)) db.createObjectStore(FRAMES, { keyPath: 'id' })
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -58,6 +60,15 @@ export const allShots = () => tx<PendingShot[]>(STORE, 'readonly', (st) => st.ge
 export const putVoice = (v: PendingVoice) => tx(VOICES, 'readwrite', (st) => st.put(v))
 const deleteVoice = (id: string) => tx(VOICES, 'readwrite', (st) => st.delete(id))
 export const allVoices = () => tx<PendingVoice[]>(VOICES, 'readonly', (st) => st.getAll())
+
+/**
+ * A frame this guest can still write on: a small thumbnail kept on the phone,
+ * so the note option survives a refresh and is still there once the roll is full.
+ */
+export type NoteFrame = { id: string; event: string; number: number; thumb: Blob; at: number }
+export const putFrame = (f: NoteFrame) => tx(FRAMES, 'readwrite', (st) => st.put(f))
+export const deleteFrame = (id: string) => tx(FRAMES, 'readwrite', (st) => st.delete(id))
+export const allFrames = () => tx<NoteFrame[]>(FRAMES, 'readonly', (st) => st.getAll())
 
 const VOICE_TYPES = { webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg' } as const
 

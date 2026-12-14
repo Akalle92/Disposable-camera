@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ensureGuestSession, loadConfig, supabase, type EventRow, type Settings } from '../lib/supabase'
-import { allShots, flushQueue, putShot, putVoice, releaseHeld, type PendingShot } from '../lib/queue'
+import { allFrames, allShots, deleteFrame, flushQueue, putFrame, putShot, putVoice, releaseHeld, type PendingShot } from '../lib/queue'
 import { clock, useRecorder, VOICE_LIMIT, type Recording } from '../lib/voice'
-import { captureFrame, compressFile } from '../lib/image'
+import { captureFrame, compressFile, makeThumb } from '../lib/image'
 import { FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
 import billboard from '../assets/billboard.webp'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
@@ -135,6 +135,7 @@ export default function Camera() {
     <CameraScreen
       title={settings!.title}
       eventName={event!.name}
+      eventSlug={eventSlug}
       left={left}
       limit={settings!.shot_limit}
       waiting={waiting}
@@ -250,6 +251,7 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
 type CameraProps = {
   title: string
   eventName: string
+  eventSlug: string
   left: number
   limit: number
   waiting: number
@@ -270,7 +272,7 @@ function CameraScreen(p: CameraProps) {
   const [camState, setCamState] = useState<'starting' | 'live' | 'fallback'>('starting')
   const [flash, setFlash] = useState(0) // a key, so every shot replays the animation
   const [winding, setWinding] = useState(0) // frame number being wound on, 0 = not winding
-  const [frames, setFrames] = useState<Shot[]>([]) // this visit's frames that don't have a note yet, newest last
+  const [frames, setFrames] = useState<Shot[]>([]) // this roll's frames that don't have a note yet, newest last
   const [camKey, setCamKey] = useState(0) // bump to restart the camera
   const [noteOpen, setNoteOpen] = useState(false)
   const [toast, setToast] = useState<{ key: number; text: string } | null>(null)
@@ -305,6 +307,30 @@ function CameraScreen(p: CameraProps) {
     }
   }, [facing, camKey, p.left === 0]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Frames from earlier visits keep their note option, even once the roll is full.
+  useEffect(() => {
+    let urls: string[] = []
+    let cancelled = false
+    allFrames()
+      .then(async (all) => {
+        const mine = all.filter((f) => f.event === p.eventSlug).sort((a, b) => a.number - b.number || a.at - b.at)
+        const extra = mine.slice(0, -24)
+        await Promise.all(extra.map((f) => deleteFrame(f.id)))
+        if (cancelled) return
+        const keep = mine.slice(-24)
+        urls = keep.map((f) => URL.createObjectURL(f.thumb))
+        setFrames((prev) => {
+          const seen = new Set(prev.map((f) => f.id))
+          const saved = keep.map((f, i) => ({ id: f.id, number: f.number, url: urls[i] })).filter((f) => !seen.has(f.id))
+          return [...saved, ...prev]
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [p.eventSlug])
+
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 2200)
@@ -317,6 +343,8 @@ function CameraScreen(p: CameraProps) {
     const id = crypto.randomUUID()
     const number = p.limit - p.left + 1
     await p.onShot(blob, id)
+    const thumb = await makeThumb(blob)
+    putFrame({ id, event: p.eventSlug, number, thumb, at: Date.now() }).catch(() => {})
     setNoteOpen(false)
     // advance the film
     setWinding(number)
@@ -325,7 +353,7 @@ function CameraScreen(p: CameraProps) {
     await wait(520)
     setWinding(0)
     setFrames((prev) => {
-      const next = [...prev, { id, number, url: URL.createObjectURL(blob) }]
+      const next = [...prev, { id, number, url: URL.createObjectURL(thumb) }]
       next.slice(0, -24).forEach((f) => URL.revokeObjectURL(f.url))
       return next.slice(-24)
     })
@@ -368,6 +396,7 @@ function CameraScreen(p: CameraProps) {
   const saveNote = async (shot: Shot, note: string, voice: Recording | null) => {
     const n = shot.number
     await p.onNote(shot.id, note, voice)
+    deleteFrame(shot.id).catch(() => {})
     closeNote()
     setFrames((prev) => {
       URL.revokeObjectURL(shot.url)
@@ -472,11 +501,6 @@ function CameraScreen(p: CameraProps) {
             {frames.length > 1 && <span className="vf-note-more"> or {frames.length - 1} more</span>}
           </button>
         )}
-        {noteOpen && frames.length > 0 && (
-          <div className="note-overlay">
-            <NoteCard frames={frames} onSave={saveNote} onCancel={closeNote} />
-          </div>
-        )}
         {toast && (
           <div key={toast.key} className="toast" role="status">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
@@ -531,6 +555,12 @@ function CameraScreen(p: CameraProps) {
           <span className="emboss">Sound {sound ? 'on' : 'off'}</span>
         </button>
       </footer>
+
+      {noteOpen && frames.length > 0 && (
+        <div className="note-overlay" role="dialog" aria-modal="true" aria-label="Add a note">
+          <NoteCard frames={frames} onSave={saveNote} onCancel={closeNote} />
+        </div>
+      )}
 
       <input
         ref={fileRef}
@@ -742,8 +772,8 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; frames
         {p.frames.length > 0 && (noteOpen ? (
           <NoteCard frames={p.frames} onSave={async (f, n, v) => { await p.onNote(f, n, v); setNoteOpen(false) }} onCancel={() => setNoteOpen(false)} />
         ) : (
-          <button className="linklike thanks-note" onClick={() => setNoteOpen(true)}>
-            Add a note to frame {String(p.frames[p.frames.length - 1].number).padStart(2, '0')}
+          <button className="btn btn-outline thanks-note" onClick={() => setNoteOpen(true)}>
+            <MicIcon /> Add a note to frame {String(p.frames[p.frames.length - 1].number).padStart(2, '0')}
             {p.frames.length > 1 ? ` or ${p.frames.length - 1} more` : ''}
           </button>
         ))}
