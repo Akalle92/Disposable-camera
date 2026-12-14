@@ -5,7 +5,7 @@ import { DateStamp, DownloadIcon, Garland, MustardField, PrintsArt, Train } from
 import { buzz } from '../lib/fx'
 import { loadConfig, supabase, type EventRow, type Photo, type Settings } from '../lib/supabase'
 
-type View = Photo & { url: string }
+type View = Photo & { url: string; voiceUrl: string | null }
 
 export default function Gallery() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -142,7 +142,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabase
         .from('photos')
-        .select('id, guest_name, event, location, note, storage_path, taken_at')
+        .select('id, guest_name, event, location, note, storage_path, taken_at, voice_path, voice_seconds')
         .order('taken_at')
         .range(from, from + 999)
       if (error) throw error
@@ -153,7 +153,13 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
     for (let i = 0; i < all.length; i += 500) {
       const chunk = all.slice(i, i + 500)
       const { data } = await supabase.storage.from('photos').createSignedUrls(chunk.map((p) => p.storage_path), 6 * 3600)
-      chunk.forEach((p, j) => views.push({ ...p, url: data?.[j]?.signedUrl ?? '' }))
+      const withVoice = chunk.filter((p) => p.voice_path)
+      const voices = new Map<string, string>()
+      if (withVoice.length) {
+        const v = await supabase.storage.from('voices').createSignedUrls(withVoice.map((p) => p.voice_path!), 6 * 3600)
+        withVoice.forEach((p, j) => v.data?.[j]?.signedUrl && voices.set(p.id, v.data[j].signedUrl))
+      }
+      chunk.forEach((p, j) => views.push({ ...p, url: data?.[j]?.signedUrl ?? '', voiceUrl: voices.get(p.id) ?? null }))
     }
     setPhotos(views)
   }, [])
@@ -171,7 +177,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
         (p) =>
           (eventFilter === 'all' || p.event === eventFilter) &&
           (guestFilter === 'all' || p.guest_name === guestFilter) &&
-          (!notesOnly || p.note),
+          (!notesOnly || p.note || p.voiceUrl),
       ),
     [photos, eventFilter, guestFilter, notesOnly],
   )
@@ -183,7 +189,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
     for (let part = 0; part < parts; part++) {
       const zip = new JSZip()
       const slice = shown.slice(part * PART, (part + 1) * PART)
-      const rows = [['file', 'event', 'guest', 'location', 'taken_at', 'note']]
+      const rows = [['file', 'event', 'guest', 'location', 'taken_at', 'note', 'voice_note']]
       let done = 0
       await Promise.all(
         Array.from({ length: 6 }, async (_, worker) => {
@@ -192,7 +198,15 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
             const file = fileName(p, eventName(p.event))
             const res = await fetch(p.url)
             if (res.ok) zip.file(file, await res.blob())
-            rows.push([file, eventName(p.event), p.guest_name, p.location ?? '', p.taken_at, p.note ?? ''])
+            let voiceFile = ''
+            if (p.voiceUrl && p.voice_path) {
+              const v = await fetch(p.voiceUrl)
+              if (v.ok) {
+                voiceFile = file.replace(/\.jpg$/, '.' + p.voice_path.split('.').pop())
+                zip.file(voiceFile, await v.blob())
+              }
+            }
+            rows.push([file, eventName(p.event), p.guest_name, p.location ?? '', p.taken_at, p.note ?? '', voiceFile])
             done++
             setZipPct(((part * PART + done) / shown.length) * 100)
             setZipState(`Preparing${parts > 1 ? ` part ${part + 1} of ${parts}` : ''}: ${done} of ${slice.length}`)
@@ -225,7 +239,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
             <h1 className="filmi">Developed photos</h1>
             <p className="hero-line g-line">Ja Gauri, ja. Every frame your guests took is here.</p>
             <p className="muted">
-              {photos ? `${photos.length} photos from ${guests.length} guests, ${photos.filter((p) => p.note).length} with notes` : 'Loading photos…'}
+              {photos ? `${photos.length} photos from ${guests.length} guests, ${photos.filter((p) => p.note || p.voiceUrl).length} with notes` : 'Loading photos…'}
               {!unlocked && '. Only trial photos show until the gallery unlocks.'}
             </p>
           </div>
@@ -351,6 +365,7 @@ function Print({ photo, index, event, onOpen }: { photo: View; index: number; ev
           {photo.guest_name} <em>· {event}</em>
         </b>
         {photo.note && <span className="hand">{photo.note}</span>}
+        {photo.voiceUrl && <span className="voice-chip">Voice note{photo.voice_seconds ? ` · 0:${String(photo.voice_seconds).padStart(2, '0')}` : ''}</span>}
       </span>
     </button>
   )
@@ -418,7 +433,8 @@ function Lightbox(p: {
           </button>
         </div>
         <figcaption>
-          {ph.note ? <p className="lb-note hand">{ph.note}</p> : <p className="lb-note lb-nonote">No note on this one</p>}
+          {ph.note ? <p className="lb-note hand">{ph.note}</p> : !ph.voiceUrl && <p className="lb-note lb-nonote">No note on this one</p>}
+          {ph.voiceUrl && <audio key={ph.id} className="lb-voice" controls preload="none" src={ph.voiceUrl} aria-label={`Voice note from ${ph.guest_name}`} />}
           <div className="lb-foot">
             <p className="muted">
               <b>{ph.guest_name}</b> · {p.eventName(ph.event)}

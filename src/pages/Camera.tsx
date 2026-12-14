@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ensureGuestSession, loadConfig, supabase, type EventRow, type Settings } from '../lib/supabase'
-import { allShots, flushQueue, putShot, releaseHeld, type PendingShot } from '../lib/queue'
+import { allShots, flushQueue, putShot, putVoice, releaseHeld, type PendingShot } from '../lib/queue'
+import { clock, useRecorder, VOICE_LIMIT, type Recording } from '../lib/voice'
 import { captureFrame, compressFile } from '../lib/image'
 import { FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
 import billboard from '../assets/billboard.webp'
@@ -153,9 +154,11 @@ export default function Camera() {
         await refreshPending()
         sync()
       }}
-      onNote={async (id, note) => {
-        await saveNote(id, note)
+      onNote={async (id, note, voice) => {
+        if (note) await saveNote(id, note)
+        if (voice) await putVoice({ id, event: eventSlug, blob: voice.blob, ext: voice.ext, seconds: voice.seconds })
         await refreshPending()
+        if (voice) sync()
       }}
     />
   )
@@ -221,7 +224,7 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
           </li>
           <li>
             <b>Developed on {developDate}</b>
-            <span>The couple sees every photo with your name, and a note if you add one.</span>
+            <span>The couple sees every photo with your name, and a note or voice message if you add one.</span>
           </li>
         </ol>
         <div className="field">
@@ -254,7 +257,7 @@ type CameraProps = {
   guestName: string
   onChangeName: () => void
   onShot: (blob: Blob, id: string) => Promise<void>
-  onNote: (id: string, note: string) => Promise<void>
+  onNote: (id: string, note: string, voice: Recording | null) => Promise<void>
 }
 
 type Shot = { id: string; number: number; url: string }
@@ -342,16 +345,17 @@ function CameraScreen(p: CameraProps) {
     }
   }
 
-  const saveNote = async (note: string) => {
+  const saveNote = async (note: string, voice: Recording | null) => {
     if (!lastShot) return
     const n = lastShot.number
-    await p.onNote(lastShot.id, note)
+    await p.onNote(lastShot.id, note, voice)
     setNoteOpen(false)
     setLastShot((prev) => {
       if (prev) URL.revokeObjectURL(prev.url)
       return null
     })
-    setToast({ key: Date.now(), text: `Note added to frame ${String(n).padStart(2, '0')}` })
+    const what = note && voice ? 'Note and voice note' : voice ? 'Voice note' : 'Note'
+    setToast({ key: Date.now(), text: `${what} added to frame ${String(n).padStart(2, '0')}` })
   }
 
   if (p.left === 0) {
@@ -527,20 +531,23 @@ function CameraScreen(p: CameraProps) {
   )
 }
 
-function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: string) => Promise<void>; onCancel: () => void }) {
+function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: string, voice: Recording | null) => Promise<void>; onCancel: () => void }) {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
+  const voice = useRecorder()
   const frame = String(shot.number).padStart(2, '0')
   const left = 280 - note.length
+  const recording = voice.state === 'recording' || voice.state === 'asking'
+  const ready = (note.trim() || voice.rec) && !recording
   return (
     <form
       className="note-card"
       onSubmit={async (e) => {
         e.preventDefault()
-        if (!note.trim() || saving) return
+        if (!ready || saving) return
         setSaving(true)
         buzz([10, 60, 18])
-        await onSave(note.trim())
+        await onSave(note.trim(), voice.rec)
       }}
     >
       <div className="note-head">
@@ -556,17 +563,17 @@ function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: strin
       </div>
       <textarea
         id="note"
-        autoFocus
         rows={3}
         maxLength={280}
         placeholder="Who's in it, or a wish for Gauri and Adi"
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      <VoiceRow voice={voice} disabled={saving} />
       <div className="note-actions">
         <button type="button" className="note-cancel" onClick={onCancel} disabled={saving}>Not now</button>
-        <span className={`note-count ${left < 30 ? 'is-low' : ''}`} aria-live="polite">{left}</span>
-        <button className="btn note-save" type="submit" disabled={!note.trim() || saving}>
+        <span className={`note-count ${left < 30 ? 'is-low' : ''}`} aria-live="polite">{note ? left : ''}</span>
+        <button className="btn note-save" type="submit" disabled={!ready || saving}>
           {saving ? 'Saving…' : 'Add note'}
         </button>
       </div>
@@ -574,7 +581,58 @@ function NoteCard({ shot, onSave, onCancel }: { shot: Shot; onSave: (note: strin
   )
 }
 
-function ThankYou(p: { title: string; guestName: string; waiting: number; lastFrame: Shot | null; onNote: ((note: string) => Promise<void>) | null }) {
+/** Record, listen back, record again. One voice note per photo, up to 30 seconds. */
+function VoiceRow({ voice, disabled }: { voice: ReturnType<typeof useRecorder>; disabled: boolean }) {
+  if (voice.state === 'unsupported') return null
+  if (voice.state === 'recording' || voice.state === 'asking') {
+    const pct = Math.min(100, (voice.elapsed / VOICE_LIMIT) * 100)
+    return (
+      <div className="voice-row is-recording" style={{ ['--lvl' as string]: voice.level.toFixed(2), ['--pct' as string]: `${pct}%` }}>
+        <button type="button" className="voice-btn voice-stop" onClick={voice.stop} disabled={voice.state === 'asking'} aria-label="Stop recording">
+          <span className="voice-square" aria-hidden="true" />
+        </button>
+        <div className="voice-meter" aria-hidden="true">
+          <span /><span /><span /><span /><span /><span /><span />
+        </div>
+        <span className="voice-time" role="timer" aria-live="off">
+          {voice.state === 'asking' ? 'Allow the microphone…' : `${clock(voice.elapsed)} / ${clock(VOICE_LIMIT)}`}
+        </span>
+        <span className="voice-progress" aria-hidden="true" />
+      </div>
+    )
+  }
+  if (voice.state === 'done' && voice.rec) {
+    return (
+      <div className="voice-row is-done">
+        <audio className="voice-audio" controls src={voice.rec.url} preload="metadata" />
+        <button type="button" className="linklike voice-redo" onClick={voice.clear} disabled={disabled}>
+          Remove
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="voice-row">
+      <button type="button" className="voice-btn voice-rec" onClick={voice.start} disabled={disabled}>
+        <MicIcon /> Record a voice note
+      </button>
+      <span className="voice-hint">
+        {voice.state === 'denied' ? "The microphone is blocked. Allow it in your browser to record." : `Up to ${VOICE_LIMIT} seconds`}
+      </span>
+    </div>
+  )
+}
+
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  )
+}
+
+function ThankYou(p: { title: string; guestName: string; waiting: number; lastFrame: Shot | null; onNote: ((note: string, voice: Recording | null) => Promise<void>) | null }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [saved, setSaved] = useState(() => localStorage.getItem(CONTACT_KEY) === '1')
   const [value, setValue] = useState('')

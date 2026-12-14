@@ -16,31 +16,67 @@ export type PendingShot = {
   held?: boolean // left from older versions, which waited for a note
 }
 
+/** A voice note waiting to be sent. Its id is the shot's id. */
+export type PendingVoice = {
+  id: string
+  event: string
+  blob: Blob
+  ext: 'webm' | 'm4a' | 'ogg'
+  seconds: number
+}
+
 const DB = 'disposable-camera'
 const STORE = 'pending'
+const VOICES = 'voices'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' })
+    const req = indexedDB.open(DB, 2)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(VOICES)) db.createObjectStore(VOICES, { keyPath: 'id' })
+    }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open()
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode)
-    const req = fn(t.objectStore(STORE))
+    const t = db.transaction(store, mode)
+    const req = fn(t.objectStore(store))
     t.oncomplete = () => resolve(req.result)
     t.onerror = () => reject(t.error)
   })
 }
 
-export const putShot = (s: PendingShot) => tx('readwrite', (st) => st.put(s))
-export const deleteShot = (id: string) => tx('readwrite', (st) => st.delete(id))
-export const allShots = () => tx<PendingShot[]>('readonly', (st) => st.getAll())
+export const putShot = (s: PendingShot) => tx(STORE, 'readwrite', (st) => st.put(s))
+export const deleteShot = (id: string) => tx(STORE, 'readwrite', (st) => st.delete(id))
+export const allShots = () => tx<PendingShot[]>(STORE, 'readonly', (st) => st.getAll())
+export const putVoice = (v: PendingVoice) => tx(VOICES, 'readwrite', (st) => st.put(v))
+const deleteVoice = (id: string) => tx(VOICES, 'readwrite', (st) => st.delete(id))
+export const allVoices = () => tx<PendingVoice[]>(VOICES, 'readonly', (st) => st.getAll())
+
+const VOICE_TYPES = { webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg' } as const
+
+/** Sends one voice note, once its shot is on the server. */
+async function sendVoice(v: PendingVoice): Promise<SendResult> {
+  const path = `${v.event}/${v.id}.${v.ext}`
+  const up = await supabase.storage.from('voices').upload(path, v.blob, {
+    contentType: VOICE_TYPES[v.ext],
+    upsert: false,
+  })
+  if (up.error && !/exists|duplicate/i.test(up.error.message)) {
+    // Refused (its shot never made it, or it already has one): drop it rather than block the queue.
+    if (/security|policy|unauthori[sz]ed|403/i.test(up.error.message)) return 'sent'
+    return 'retry'
+  }
+  const r = await supabase.rpc('set_photo_voice', { photo_id: v.id, path, secs: Math.round(v.seconds) })
+  if (r.error) return 'retry'
+  return 'sent'
+}
 
 export type SendResult = 'sent' | 'limit' | 'retry'
 
@@ -93,6 +129,20 @@ export function flushQueue(onChange?: () => void): Promise<void> {
         }
         if (r === 'retry') break // offline: try again later, keep order
         await deleteShot(s.id)
+        onChange?.()
+      }
+      // Voice notes go once their shot has left the phone.
+      const waiting = new Set((await allShots()).map((s) => s.id))
+      for (const v of await allVoices()) {
+        if (waiting.has(v.id)) continue
+        let r: SendResult
+        try {
+          r = await sendVoice(v)
+        } catch {
+          r = 'retry'
+        }
+        if (r === 'retry') break
+        await deleteVoice(v.id)
         onChange?.()
       }
     } finally {

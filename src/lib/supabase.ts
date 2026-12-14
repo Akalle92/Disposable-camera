@@ -19,6 +19,8 @@ export type Photo = {
   note: string | null
   storage_path: string
   taken_at: string
+  voice_path: string | null
+  voice_seconds: number | null
 }
 
 export async function loadConfig(): Promise<{ settings: Settings; events: EventRow[] }> {
