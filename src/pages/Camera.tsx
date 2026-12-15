@@ -194,7 +194,7 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
             src={billboard}
             width={520}
             height={697}
-            alt="A painting of Gauri and Adi dancing at their mehendi under marigold garlands and lanterns"
+            alt="A painting of Gauri and Adi dancing at their mehendi, titled Gauri &amp; Aditya, ek nayi kahaani, 28 December"
           />
         </figure>
         <MustardField />
