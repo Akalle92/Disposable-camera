@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ensureGuestSession, loadConfig, supabase, type EventRow, type Settings } from '../lib/supabase'
-import { allFrames, allShots, deleteFrame, flushQueue, putFrame, putShot, putVoice, releaseHeld, type PendingShot } from '../lib/queue'
+import { allCopies, allFrames, allShots, deleteFrame, flushQueue, putCopy, putFrame, putShot, putVoice, releaseHeld, type KeptCopy, type PendingShot } from '../lib/queue'
+import { photoFile, savePhotos } from '../lib/save'
 import { clock, useRecorder, VOICE_LIMIT, type Recording } from '../lib/voice'
 import { captureFrame, compressFile, makeThumb } from '../lib/image'
 import { FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
@@ -209,23 +210,20 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
         }}
       >
         <p className="eyebrow">{p.context || p.title}</p>
-        <h1 className="filmi">A disposable camera, just for today</h1>
-        <p className="muted lead">
-          Remember film cameras? You clicked, and saw the photos only when the roll was developed. This one works the
-          same way.
-        </p>
+        <h1 className="filmi">The Gauri &amp; Aditya wedding camera</h1>
+        <p className="muted lead">Take photos here and they go straight to Gauri and Adi. You keep a copy too.</p>
         <ol className="how">
           <li>
-            <b>{p.limit} clicks for this event</b>
+            <b>{p.limit} photos for this event</b>
             <span>Pick your moments. There's no retake and no delete.</span>
           </li>
           <li>
-            <b>No peeking</b>
-            <span>Each photo goes straight to Gauri and Adi. It isn't saved on your phone.</span>
+            <b>Keep your copies</b>
+            <span>Tap Save after any photo to put it in your phone's gallery.</span>
           </li>
           <li>
-            <b>Developed on {developDate}</b>
-            <span>The couple sees every photo with your name, and a note or voice message if you add one.</span>
+            <b>Gauri and Adi see them on {developDate}</b>
+            <span>Every photo reaches them with your name, and a note or voice message if you add one.</span>
           </li>
         </ol>
         <div className="field">
@@ -278,6 +276,9 @@ function CameraScreen(p: CameraProps) {
   const [toast, setToast] = useState<{ key: number; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [sound, setSoundState] = useState(soundOn)
+  const [copies, setCopies] = useState<KeptCopy[]>([]) // this guest's own copies for this event
+  const [latest, setLatest] = useState<KeptCopy | null>(null) // newest photo, until it's saved or the next one is taken
+  const [saving, setSaving] = useState(false)
   const low = p.left > 0 && p.left <= 3
 
   useEffect(() => {
@@ -331,6 +332,26 @@ function CameraScreen(p: CameraProps) {
     }
   }, [p.eventSlug])
 
+  // The guest's copies from this event, including earlier visits.
+  useEffect(() => {
+    allCopies()
+      .then((all) => setCopies(all.filter((c) => c.event === p.eventSlug).sort((a, b) => a.at - b.at)))
+      .catch(() => {})
+  }, [p.eventSlug])
+
+  const save = async (list: KeptCopy[], what: string) => {
+    if (saving || list.length === 0) return
+    setSaving(true)
+    try {
+      const r = await savePhotos(list.map((c) => photoFile(c.blob, c.event, c.number)))
+      if (r === 'cancelled') return
+      if (list.length === 1 && list[0].id === latest?.id) setLatest(null)
+      setToast({ key: Date.now(), text: r === 'downloaded' ? `${what} downloaded` : `${what} ready in your gallery` })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 2200)
@@ -345,6 +366,10 @@ function CameraScreen(p: CameraProps) {
     await p.onShot(blob, id)
     const thumb = await makeThumb(blob)
     putFrame({ id, event: p.eventSlug, number, thumb, at: Date.now() }).catch(() => {})
+    const copy: KeptCopy = { id, event: p.eventSlug, number, blob, at: Date.now() }
+    putCopy(copy).catch(() => {})
+    setCopies((prev) => [...prev, copy])
+    setLatest(copy)
     setNoteOpen(false)
     // advance the film
     setWinding(number)
@@ -360,7 +385,7 @@ function CameraScreen(p: CameraProps) {
     const after = p.left - 1
     setToast({
       key: Date.now(),
-      text: after === 0 ? 'Last frame saved' : `Frame ${String(number).padStart(2, '0')} saved${after <= 3 ? ` · ${after} left` : ''}`,
+      text: after === 0 ? 'Last photo taken' : `Photo ${String(number).padStart(2, '0')} taken${after <= 3 ? ` · ${after} left` : ''}`,
     })
   }
 
@@ -403,7 +428,7 @@ function CameraScreen(p: CameraProps) {
       return prev.filter((f) => f.id !== shot.id)
     })
     const what = note && voice ? 'Note and voice note' : voice ? 'Voice note' : 'Note'
-    setToast({ key: Date.now(), text: `${what} added to frame ${String(n).padStart(2, '0')}` })
+    setToast({ key: Date.now(), text: `${what} added to photo ${String(n).padStart(2, '0')}` })
   }
 
   if (p.left === 0) {
@@ -414,6 +439,10 @@ function CameraScreen(p: CameraProps) {
         waiting={p.waiting}
         frames={frames}
         onNote={saveNote}
+        copies={copies}
+        saving={saving}
+        status={toast?.text ?? ''}
+        onSaveAll={() => save(copies, copies.length === 1 ? 'Your photo is' : `Your ${copies.length} photos are`)}
       />
     )
   }
@@ -468,7 +497,7 @@ function CameraScreen(p: CameraProps) {
             <div className="loading-film" aria-hidden="true">
               <span /><span /><span />
             </div>
-            <p>Loading film…</p>
+            <p>Opening the camera…</p>
           </div>
         )}
         {camState === 'fallback' && (
@@ -492,14 +521,23 @@ function CameraScreen(p: CameraProps) {
                 )
               })}
             </div>
-            <p className="film-caption">Exposed. Winding on…</p>
+            <p className="film-caption">Got it. Ready for the next one…</p>
           </div>
         )}
-        {frames.length > 0 && !noteOpen && !winding && (
-          <button className="vf-pill vf-note" onClick={() => setNoteOpen(true)}>
-            + Add a note to frame {String(frames[frames.length - 1].number).padStart(2, '0')}
-            {frames.length > 1 && <span className="vf-note-more"> or {frames.length - 1} more</span>}
-          </button>
+        {(latest || frames.length > 0) && !noteOpen && !winding && (
+          <div className="vf-actions">
+            {latest && (
+              <button className="vf-act vf-save" onClick={() => save([latest], `Photo ${String(latest.number).padStart(2, '0')} is`)} disabled={saving}>
+                <SaveIcon /> Save
+              </button>
+            )}
+            {frames.length > 0 && (
+              <button className="vf-act vf-note" onClick={() => setNoteOpen(true)}>
+                + Add a note to photo {String(frames[frames.length - 1].number).padStart(2, '0')}
+                {frames.length > 1 && <span className="vf-note-more"> or {frames.length - 1} more</span>}
+              </button>
+            )}
+          </div>
         )}
         {toast && (
           <div key={toast.key} className="toast" role="status">
@@ -512,11 +550,18 @@ function CameraScreen(p: CameraProps) {
 
         <div className="wrap-print">
           <p>
-            <b>{p.limit} exposures</b> ISO 400 with flash
+            <b>{p.limit} photos</b> Gauri and Adi see them on {developDate}
           </p>
           <p>
-            Do not open. Developed on {developDate} for Gauri and Adi.{' '}
             <button className="linklike" onClick={p.onChangeName}>Shooting as {p.guestName}</button>
+            {copies.length > 1 && (
+              <>
+                {' · '}
+                <button className="linklike" onClick={() => save(copies, `Your ${copies.length} photos are`)} disabled={saving}>
+                  Save my {copies.length} photos
+                </button>
+              </>
+            )}
           </p>
         </div>
       </section>
@@ -603,9 +648,9 @@ function NoteCard({ frames, onSave, onCancel }: { frames: Shot[]; onSave: (shot:
       }}
     >
       <div className="note-head">
-        <img className="note-thumb" src={shot.url} alt={`Frame ${frame}`} />
+        <img className="note-thumb" src={shot.url} alt={`Photo ${frame}`} />
         <div>
-          <p className="note-frame">Frame {frame}</p>
+          <p className="note-frame">Photo {frame}</p>
           <label htmlFor="note" className="note-title">Write on the back</label>
         </div>
         <div className="note-post" aria-hidden="true">
@@ -614,7 +659,7 @@ function NoteCard({ frames, onSave, onCancel }: { frames: Shot[]; onSave: (shot:
         </div>
       </div>
       {frames.length > 1 && (
-        <div className="note-frames" role="radiogroup" aria-label="Which frame">
+        <div className="note-frames" role="radiogroup" aria-label="Which photo">
           {[...frames].reverse().map((f) => (
             <button
               key={f.id}
@@ -693,6 +738,14 @@ function VoiceRow({ voice, disabled }: { voice: ReturnType<typeof useRecorder>; 
   )
 }
 
+function SaveIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+    </svg>
+  )
+}
+
 function MicIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -702,7 +755,17 @@ function MicIcon() {
   )
 }
 
-function ThankYou(p: { title: string; guestName: string; waiting: number; frames: Shot[]; onNote: (shot: Shot, note: string, voice: Recording | null) => Promise<void> }) {
+function ThankYou(p: {
+  title: string
+  guestName: string
+  waiting: number
+  frames: Shot[]
+  onNote: (shot: Shot, note: string, voice: Recording | null) => Promise<void>
+  copies: KeptCopy[]
+  saving: boolean
+  status: string
+  onSaveAll: () => void
+}) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [saved, setSaved] = useState(() => localStorage.getItem(CONTACT_KEY) === '1')
   const [value, setValue] = useState('')
@@ -726,9 +789,15 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; frames
         <p className="eyebrow">{p.title}</p>
         <h1 className="filmi">Thank you, {p.guestName}!</h1>
         <p className="muted">
-          Your roll is on the train to the darkroom, and it gets there on 29 December. Once Gauri and Adi have seen every
-          photo, they'll share a few favourites with the guests.
+          All your photos are with Gauri and Adi, and they'll see them on 29 December. Once they have, they'll share a
+          few favourites with the guests.
         </p>
+        {p.copies.length > 0 && (
+          <button className="btn btn-push thanks-save" onClick={p.onSaveAll} disabled={p.saving}>
+            <SaveIcon /> {p.copies.length === 1 ? 'Save my photo' : `Save all ${p.copies.length} of my photos`}
+          </button>
+        )}
+        <p className="tiny muted thanks-status" role="status">{p.status}</p>
         {saved ? (
           <p className="thanks-saved">We'll send the photos your way.</p>
         ) : (
@@ -773,7 +842,7 @@ function ThankYou(p: { title: string; guestName: string; waiting: number; frames
           <NoteCard frames={p.frames} onSave={async (f, n, v) => { await p.onNote(f, n, v); setNoteOpen(false) }} onCancel={() => setNoteOpen(false)} />
         ) : (
           <button className="btn btn-outline thanks-note" onClick={() => setNoteOpen(true)}>
-            <MicIcon /> Add a note to frame {String(p.frames[p.frames.length - 1].number).padStart(2, '0')}
+            <MicIcon /> Add a note to photo {String(p.frames[p.frames.length - 1].number).padStart(2, '0')}
             {p.frames.length > 1 ? ` or ${p.frames.length - 1} more` : ''}
           </button>
         ))}

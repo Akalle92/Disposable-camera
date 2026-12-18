@@ -29,15 +29,17 @@ const DB = 'disposable-camera'
 const STORE = 'pending'
 const VOICES = 'voices'
 const FRAMES = 'frames'
+const COPIES = 'copies'
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 3)
+    const req = indexedDB.open(DB, 4)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' })
       if (!db.objectStoreNames.contains(VOICES)) db.createObjectStore(VOICES, { keyPath: 'id' })
       if (!db.objectStoreNames.contains(FRAMES)) db.createObjectStore(FRAMES, { keyPath: 'id' })
+      if (!db.objectStoreNames.contains(COPIES)) db.createObjectStore(COPIES, { keyPath: 'id' })
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -69,6 +71,14 @@ export type NoteFrame = { id: string; event: string; number: number; thumb: Blob
 export const putFrame = (f: NoteFrame) => tx(FRAMES, 'readwrite', (st) => st.put(f))
 export const deleteFrame = (id: string) => tx(FRAMES, 'readwrite', (st) => st.delete(id))
 export const allFrames = () => tx<NoteFrame[]>(FRAMES, 'readonly', (st) => st.getAll())
+
+/**
+ * The guest's own full-size copy of each photo, kept on the phone after it is sent,
+ * so they can save it to their gallery whenever they like.
+ */
+export type KeptCopy = { id: string; event: string; number: number; blob: Blob; at: number }
+export const putCopy = (c: KeptCopy) => tx(COPIES, 'readwrite', (st) => st.put(c))
+export const allCopies = () => tx<KeptCopy[]>(COPIES, 'readonly', (st) => st.getAll())
 
 const VOICE_TYPES = { webm: 'audio/webm', m4a: 'audio/mp4', ogg: 'audio/ogg' } as const
 

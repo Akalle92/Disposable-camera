@@ -73,9 +73,9 @@ export default function QrCards() {
             <p className="eyebrow">{settings?.title}</p>
             <h2 className="filmi">{c.event.name}</h2>
             <div className="qr" dangerouslySetInnerHTML={{ __html: c.svg }} />
-            <p className="qr-cta">Scan for the disposable camera</p>
+            <p className="qr-cta">Scan to take photos for Gauri &amp; Adi</p>
             <p className="qr-small">
-              {settings?.shot_limit} shots each · add a note if you like · they develop after the wedding
+              {settings?.shot_limit} photos each · keep a copy · add a note if you like
             </p>
             {c.location && <p className="qr-loc">{c.location}</p>}
             <MustardField />

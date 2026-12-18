@@ -859,3 +859,26 @@ body:has(.camera) { background: var(--plastic-lo); overscroll-behavior: none; }
 @media (min-width: 600px) {
   .camera.body { border-left: 1px solid #000; border-right: 1px solid #000; }
 }
+
+/* ===================== Keep a copy =====================
+   After each photo: Save (to the guest's gallery) and the optional note, side by side
+   at the foot of the viewfinder. They wrap onto two lines on narrow phones. */
+.vf-actions {
+  position: absolute; left: 12px; right: 12px; bottom: 14px; z-index: 4;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+  animation: fadein .2s ease-out;
+}
+.vf-act {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 9px 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; text-align: center;
+  background: var(--cream); color: var(--ink); box-shadow: 0 6px 18px #0006;
+}
+.vf-act.vf-save { background: var(--marigold); color: var(--ink); font-weight: 700; }
+.vf-act svg { flex: none; }
+.vf-act:disabled { opacity: .6; cursor: default; }
+.vf-act:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+.vf-act.vf-save:focus-visible { outline-color: var(--cream); }
+.wrap-print .linklike:disabled { opacity: .6; }
+.thanks-save { width: 100%; margin: 18px 0 4px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.thanks-status { min-height: 1.4em; margin: 4px 0 20px; text-align: center; }
