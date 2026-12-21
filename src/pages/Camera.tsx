@@ -826,9 +826,7 @@ function ThankYou(p: {
   const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
   const v = value.trim()
   const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
-  const digits = v.replace(/[\s()-]/g, '')
-  const isPhone = /^\+?\d{8,15}$/.test(digits)
-  const valid = isEmail || isPhone
+  const valid = isEmail
   return (
     <main className="screen enter">
       {p.scene ? (
@@ -870,8 +868,7 @@ function ThankYou(p: {
               setState('saving')
               const { error } = await supabase.from('guest_contacts').insert({
                 guest_name: p.guestName,
-                email: isEmail ? v.toLowerCase() : null,
-                whatsapp: isEmail ? null : digits,
+                email: v.toLowerCase(),
               })
               if (error) return setState('error')
               buzz([10, 60, 18])
@@ -880,7 +877,7 @@ function ThankYou(p: {
             }}
           >
             <div className="field">
-              <label htmlFor="contact">Email or WhatsApp number</label>
+              <label htmlFor="contact">Your email</label>
               <input
                 id="contact"
                 inputMode="email"
