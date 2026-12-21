@@ -9,14 +9,19 @@ import { FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollAr
 import billboard from '../assets/billboard.webp'
 import heroMehendi from '../assets/hero-mehendi.webp'
 import heroReception from '../assets/hero-reception.webp'
+import heroWedding from '../assets/hero-wedding.webp'
 import { APP_NAME } from '../lib/brand'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
 
-/** Each event's own welcome picture. The wedding (and the trial run) keep the mandapam billboard. */
+/** Each event's own welcome picture. The trial run shows the wedding's. */
 const SCENES: Record<string, { src: string; alt: string }> = {
   mehendi: {
     src: heroMehendi,
     alt: 'A hand-painted picture of Gauri, in a yellow lehenga showing her mehendi, and Adi, in a white kurta, sitting under a tree hung with marigolds, with a steam train crossing the mustard fields behind them',
+  },
+  wedding: {
+    src: heroWedding,
+    alt: 'A hand-painted picture of Gauri in a maroon silk saree and Adi in a cream veshti, in jasmine garlands, walking hand in hand toward a tiled-roof mandapam between lotus ponds',
   },
   reception: {
     src: heroReception,
@@ -48,6 +53,10 @@ export default function Camera() {
   const [pending, setPending] = useState<PendingShot[]>([])
 
   const eventSlug = params.get('e') ?? ''
+  // ?preview=welcome always shows the opening screen; ?preview=thanks shows the thank-you screen.
+  // Neither uses up a shot or saves anything.
+  const preview = params.get('preview')
+  const [previewWelcome, setPreviewWelcome] = useState(preview === 'welcome')
   const location = params.get('loc')
   const event = events.find((e) => e.slug === eventSlug)
 
@@ -85,10 +94,10 @@ export default function Camera() {
   useEffect(() => {
     if (!settings || phase === 'error') return
     // The welcome shows once at each event, with the name already filled in after the first time.
-    if (!name.trim() || (event && !welcomed.includes(event.slug))) setPhase('name')
+    if (previewWelcome || !name.trim() || (event && !welcomed.includes(event.slug))) setPhase('name')
     else if (!event) setPhase('event')
     else setPhase('camera')
-  }, [settings, name, event, phase, welcomed])
+  }, [settings, name, event, phase, welcomed, previewWelcome])
 
   // Keep sending in the background.
   useEffect(() => {
@@ -102,6 +111,22 @@ export default function Camera() {
       window.removeEventListener('online', online)
     }
   }, [phase, sync])
+
+  if (preview === 'thanks')
+    return (
+      <ThankYou
+        title={APP_NAME}
+        guestName={name.trim() || 'Guest'}
+        waiting={0}
+        frames={[]}
+        onNote={async () => {}}
+        copies={[]}
+        saving={false}
+        status=""
+        onSaveAll={() => {}}
+        preview
+      />
+    )
 
   if (phase === 'loading') return <Centered><p className="muted">Loading the camera…</p></Centered>
   if (phase === 'error')
@@ -118,12 +143,13 @@ export default function Camera() {
     return (
       <NameScreen
         title={APP_NAME}
-        scene={SCENES[eventSlug]}
+        scene={SCENES[eventSlug] ?? SCENES.wedding}
         context={[event?.name, location].filter(Boolean).join(' · ')}
         limit={settings!.shot_limit}
         unlockAt={settings!.unlock_at}
         initial={name}
         onSave={(n) => {
+          setPreviewWelcome(false)
           localStorage.setItem(NAME_KEY, n)
           setName(n)
           if (event && !welcomed.includes(event.slug)) {
@@ -789,9 +815,10 @@ function ThankYou(p: {
   saving: boolean
   status: string
   onSaveAll: () => void
+  preview?: boolean
 }) {
   const [noteOpen, setNoteOpen] = useState(false)
-  const [saved, setSaved] = useState(() => localStorage.getItem(CONTACT_KEY) === '1')
+  const [saved, setSaved] = useState(() => !p.preview && localStorage.getItem(CONTACT_KEY) === '1')
   const [value, setValue] = useState('')
   const [state, setState] = useState<'idle' | 'saving' | 'error'>('idle')
   const v = value.trim()
@@ -816,9 +843,9 @@ function ThankYou(p: {
           All your photos are with Gauri and Adi, and they'll see them on 29 December. Once they have, they'll share a
           few favourites with the guests.
         </p>
-        {p.copies.length > 0 && (
+        {(p.copies.length > 0 || p.preview) && (
           <button className="btn btn-push thanks-save" onClick={p.onSaveAll} disabled={p.saving}>
-            <SaveIcon /> {p.copies.length === 1 ? 'Save my photo' : `Save all ${p.copies.length} of my photos`}
+            <SaveIcon /> {p.preview ? 'Save all 24 of my photos' : p.copies.length === 1 ? 'Save my photo' : `Save all ${p.copies.length} of my photos`}
           </button>
         )}
         <p className="tiny muted thanks-status" role="status">{p.status}</p>
@@ -829,6 +856,7 @@ function ThankYou(p: {
             onSubmit={async (e) => {
               e.preventDefault()
               if (!valid || state === 'saving') return
+              if (p.preview) return setSaved(true)
               setState('saving')
               const { error } = await supabase.from('guest_contacts').insert({
                 guest_name: p.guestName,
@@ -870,6 +898,7 @@ function ThankYou(p: {
             {p.frames.length > 1 ? ` or ${p.frames.length - 1} more` : ''}
           </button>
         ))}
+        {p.preview && <p className="tiny muted push">Preview only: nothing on this screen is saved.</p>}
         {p.waiting > 0 && <p className="tiny muted push">Sending {p.waiting} more… keep this page open for a moment.</p>}
       </div>
     </main>
