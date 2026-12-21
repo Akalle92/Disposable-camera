@@ -399,6 +399,8 @@ function CameraScreen(p: CameraProps) {
       const blob = await captureFrame(videoRef.current, facing === 'user')
       await wait(260)
       await afterCapture(blob)
+    } catch {
+      setToast({ key: Date.now(), text: "That photo didn't take. Please try again." })
     } finally {
       setBusy(false)
     }
@@ -618,7 +620,11 @@ function CameraScreen(p: CameraProps) {
           e.target.value = ''
           if (!f) return
           shutterSound()
-          await afterCapture(await compressFile(f))
+          try {
+            await afterCapture(await compressFile(f))
+          } catch {
+            setToast({ key: Date.now(), text: "That photo didn't take. Please try again." })
+          }
         }}
       />
 
