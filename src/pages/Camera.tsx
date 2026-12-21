@@ -125,6 +125,7 @@ export default function Camera() {
         status=""
         onSaveAll={() => {}}
         preview
+        scene={SCENES[eventSlug] ?? SCENES.wedding}
       />
     )
 
@@ -484,6 +485,7 @@ function CameraScreen(p: CameraProps) {
   if (p.left === 0) {
     return (
       <ThankYou
+        scene={SCENES[p.eventSlug] ?? SCENES.wedding}
         title={p.title}
         guestName={p.guestName}
         waiting={p.waiting}
@@ -816,6 +818,7 @@ function ThankYou(p: {
   status: string
   onSaveAll: () => void
   preview?: boolean
+  scene?: { src: string; alt: string }
 }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [saved, setSaved] = useState(() => !p.preview && localStorage.getItem(CONTACT_KEY) === '1')
@@ -828,14 +831,21 @@ function ThankYou(p: {
   const valid = isEmail || isPhone
   return (
     <main className="screen enter">
-      <div className="hero hero-dusk hero-field">
-        <Petals />
-        <Train />
-        <div className="pop-in">
-          <RollArt label="Thank you" />
+      {p.scene ? (
+        <div className="hero-scene hero-scene-thanks">
+          <img src={p.scene.src} width={780} height={1040} alt={p.scene.alt} />
+          <Petals />
         </div>
-        <MustardField />
-      </div>
+      ) : (
+        <div className="hero hero-dusk hero-field">
+          <Petals />
+          <Train />
+          <div className="pop-in">
+            <RollArt label="Thank you" />
+          </div>
+          <MustardField />
+        </div>
+      )}
       <div className="screen-body stagger">
         <p className="eyebrow">{p.title}</p>
         <h1 className="filmi">Thank you, {p.guestName}!</h1>
