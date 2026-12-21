@@ -2,6 +2,7 @@ import { MustardField } from '../art'
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import { loadConfig, type EventRow, type Settings } from '../lib/supabase'
+import { APP_NAME } from '../lib/brand'
 
 type Card = { event: EventRow; location: string; url: string; svg: string }
 
@@ -70,7 +71,7 @@ export default function QrCards() {
       <section className="qr-sheet">
         {cards.map((c) => (
           <article className="qr-card" key={c.url}>
-            <p className="eyebrow">{settings?.title}</p>
+            <p className="eyebrow">{APP_NAME}</p>
             <h2 className="filmi">{c.event.name}</h2>
             <div className="qr" dangerouslySetInnerHTML={{ __html: c.svg }} />
             <p className="qr-cta">Scan to take photos for Gauri &amp; Adi</p>

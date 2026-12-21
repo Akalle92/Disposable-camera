@@ -882,3 +882,26 @@ body:has(.camera) { background: var(--plastic-lo); overscroll-behavior: none; }
 .wrap-print .linklike:disabled { opacity: .6; }
 .thanks-save { width: 100%; margin: 18px 0 4px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .thanks-status { min-height: 1.4em; margin: 4px 0 20px; text-align: center; }
+
+/* ===================== Full-width viewfinder =====================
+   The live picture runs edge to edge and gets the height that the name line used to take. */
+.camera .wrap { padding-left: 0; padding-right: 0; }
+.camera .wrap-band { margin-left: 0; margin-right: 0; }
+.camera .vf-bezel { padding: 0; border-radius: 0; background: #000; box-shadow: none; }
+.camera .vf-bezel .viewfinder { border-radius: 0; box-shadow: none; }
+.camera .vf-bezel .viewfinder::after { border-radius: 0; }
+.camera .wrap-print { padding-left: 14px; padding-right: 14px; }
+
+/* ===================== Hand-painted welcome scene (mehendi, reception) ===================== */
+.hero-scene { position: relative; overflow: hidden; background: #f3e3c4; }
+.hero-scene img {
+  display: block; width: 100%; height: auto; max-height: 62vh; max-height: 62dvh;
+  object-fit: cover; object-position: 50% 35%;
+  animation: scene-in .9s var(--ease-out, ease-out) both;
+}
+.hero-scene::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 64px; pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--cream));
+}
+@keyframes scene-in { from { opacity: 0; transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .hero-scene img { animation: none; } }

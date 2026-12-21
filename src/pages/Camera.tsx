@@ -7,7 +7,22 @@ import { clock, useRecorder, VOICE_LIMIT, type Recording } from '../lib/voice'
 import { captureFrame, compressFile, makeThumb } from '../lib/image'
 import { FlipIcon, Garland, MustardField, MustardStamp, Odometer, Petals, RollArt, Train } from '../art'
 import billboard from '../assets/billboard.webp'
+import heroMehendi from '../assets/hero-mehendi.webp'
+import heroReception from '../assets/hero-reception.webp'
+import { APP_NAME } from '../lib/brand'
 import { buzz, reducedMotion, setSound, shutterSound, soundOn, windSound } from '../lib/fx'
+
+/** Each event's own welcome picture. The wedding (and the trial run) keep the mandapam billboard. */
+const SCENES: Record<string, { src: string; alt: string }> = {
+  mehendi: {
+    src: heroMehendi,
+    alt: 'A hand-painted picture of Gauri, in a yellow lehenga showing her mehendi, and Adi, in a white kurta, sitting under a tree hung with marigolds, with a steam train crossing the mustard fields behind them',
+  },
+  reception: {
+    src: heroReception,
+    alt: 'A hand-painted picture of Gauri in a pink saree and Adi in a suit walking hand in hand through a garden of lanterns and marigolds at dusk',
+  },
+}
 
 const NAME_KEY = 'dc.guestName'
 const WELCOMED_KEY = 'dc.welcomed'
@@ -102,7 +117,8 @@ export default function Camera() {
   if (phase === 'name')
     return (
       <NameScreen
-        title={settings!.title}
+        title={APP_NAME}
+        scene={SCENES[eventSlug]}
         context={[event?.name, location].filter(Boolean).join(' · ')}
         limit={settings!.shot_limit}
         unlockAt={settings!.unlock_at}
@@ -122,7 +138,7 @@ export default function Camera() {
   if (phase === 'event')
     return (
       <Centered>
-        <p className="eyebrow">{settings!.title}</p>
+        <p className="eyebrow">{APP_NAME}</p>
         <h1>Scan the QR code at your event</h1>
         <p className="muted">Each event has its own camera. Look for the cards at the mehendi, the reception or the wedding.</p>
       </Centered>
@@ -134,7 +150,7 @@ export default function Camera() {
 
   return (
     <CameraScreen
-      title={settings!.title}
+      title={APP_NAME}
       eventName={event!.name}
       eventSlug={eventSlug}
       left={left}
@@ -182,11 +198,16 @@ function Centered({ children }: { children: React.ReactNode }) {
   )
 }
 
-function NameScreen(p: { title: string; context: string; limit: number; unlockAt: string; initial: string; onSave: (n: string) => void }) {
+function NameScreen(p: { title: string; scene?: { src: string; alt: string }; context: string; limit: number; unlockAt: string; initial: string; onSave: (n: string) => void }) {
   const [value, setValue] = useState(p.initial)
   const developDate = new Date(p.unlockAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })
   return (
     <main className="screen enter">
+      {p.scene ? (
+        <div className="hero-scene">
+          <img src={p.scene.src} width={780} height={1040} alt={p.scene.alt} />
+        </div>
+      ) : (
       <div className="hero hero-dusk hero-compact hero-field">
         <Garland />
         <Train />
@@ -200,6 +221,7 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
         </figure>
         <MustardField />
       </div>
+      )}
       <form
         className="screen-body stagger"
         onSubmit={(e) => {
@@ -210,7 +232,7 @@ function NameScreen(p: { title: string; context: string; limit: number; unlockAt
         }}
       >
         <p className="eyebrow">{p.context || p.title}</p>
-        <h1 className="filmi">The Gauri &amp; Aditya wedding camera</h1>
+        <h1 className="filmi">{APP_NAME}</h1>
         <p className="muted lead">Take photos here and they go straight to Gauri and Adi. You keep a copy too.</p>
         <ol className="how">
           <li>
@@ -554,17 +576,13 @@ function CameraScreen(p: CameraProps) {
           <p>
             <b>{p.limit} photos</b> Gauri and Adi see them on {developDate}
           </p>
-          <p>
-            <button className="linklike" onClick={p.onChangeName}>Shooting as {p.guestName}</button>
-            {copies.length > 1 && (
-              <>
-                {' · '}
-                <button className="linklike" onClick={() => save(copies, `Your ${copies.length} photos are`)} disabled={saving}>
-                  Save my {copies.length} photos
-                </button>
-              </>
-            )}
-          </p>
+          {copies.length > 1 && (
+            <p>
+              <button className="linklike" onClick={() => save(copies, `Your ${copies.length} photos are`)} disabled={saving}>
+                Save my {copies.length} photos
+              </button>
+            </p>
+          )}
         </div>
       </section>
 
