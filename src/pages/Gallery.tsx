@@ -138,6 +138,8 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
   const unlocked = new Date(settings.unlock_at).getTime() <= Date.now()
 
   const load = useCallback(async () => {
+    // Trial-run photos are tests: they never show in the gallery.
+    const hidden = new Set(events.filter((e) => e.always_visible).map((e) => e.slug))
     const all: Photo[] = []
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabase
@@ -146,7 +148,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
         .order('taken_at')
         .range(from, from + 999)
       if (error) throw error
-      all.push(...(data as Photo[]))
+      all.push(...(data as Photo[]).filter((p) => !hidden.has(p.event)))
       if (data.length < 1000) break
     }
     const views: View[] = []
@@ -162,7 +164,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
       chunk.forEach((p, j) => views.push({ ...p, url: data?.[j]?.signedUrl ?? '', voiceUrl: voices.get(p.id) ?? null }))
     }
     setPhotos(views)
-  }, [])
+  }, [events])
 
   useEffect(() => {
     load().catch(() => setPhotos([]))
@@ -240,7 +242,6 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
             <p className="hero-line g-line">Ja Gauri, ja. Every frame your guests took is here.</p>
             <p className="muted">
               {photos ? `${photos.length} photos from ${guests.length} guests, ${photos.filter((p) => p.note || p.voiceUrl).length} with notes` : 'Loading photos…'}
-              {!unlocked && '. Only trial photos show until the gallery unlocks.'}
             </p>
           </div>
           <div className="g-actions">
