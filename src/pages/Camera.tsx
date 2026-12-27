@@ -264,7 +264,7 @@ function NameScreen(p: { title: string; scene?: { src: string; alt: string }; co
         <ol className="how">
           <li>
             <b>{p.limit} photos for this event</b>
-            <span>Pick your moments. There's no retake and no delete.</span>
+            <span>Take them here, or add ones from your phone's gallery. There's no retake and no delete.</span>
           </li>
           <li>
             <b>Keep your copies</b>
@@ -314,6 +314,7 @@ type Shot = { id: string; number: number; url: string }
 function CameraScreen(p: CameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const uploadRef = useRef<HTMLInputElement>(null)
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
   const [flipTurns, setFlipTurns] = useState(0)
   const [camState, setCamState] = useState<'starting' | 'live' | 'fallback'>('starting')
@@ -409,9 +410,10 @@ function CameraScreen(p: CameraProps) {
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, reducedMotion() ? 0 : ms))
 
-  const afterCapture = async (blob: Blob) => {
+  // offset: how many photos of this same batch were added before this one (uploads come in batches).
+  const afterCapture = async (blob: Blob, offset = 0) => {
     const id = crypto.randomUUID()
-    const number = p.limit - p.left + 1
+    const number = p.limit - p.left + 1 + offset
     await p.onShot(blob, id)
     const thumb = await makeThumb(blob)
     putFrame({ id, event: p.eventSlug, number, thumb, at: Date.now() }).catch(() => {})
@@ -431,7 +433,7 @@ function CameraScreen(p: CameraProps) {
       next.slice(0, -24).forEach((f) => URL.revokeObjectURL(f.url))
       return next.slice(-24)
     })
-    const after = p.left - 1
+    const after = p.left - 1 - offset
     setToast({
       key: Date.now(),
       text: after === 0 ? 'Last photo taken' : `Photo ${String(number).padStart(2, '0')} taken${after <= 3 ? ` · ${after} left` : ''}`,
@@ -510,6 +512,9 @@ function CameraScreen(p: CameraProps) {
           <span className="lamp-bulb" aria-hidden="true" />
           <span className="emboss">{ready ? 'Ready' : 'Wait'}</span>
         </div>
+        <button className="plate-upload" onClick={() => uploadRef.current?.click()} disabled={busy || winding > 0}>
+          <UploadIcon /> Add from phone
+        </button>
         <div className="plate-right">
           <div className={`counter-win ${low ? 'is-low' : ''}`} role="status" aria-label={`${p.left} ${p.left === 1 ? 'shot' : 'shots'} left`}>
             <span className="counter-tick" aria-hidden="true" />
@@ -656,6 +661,43 @@ function CameraScreen(p: CameraProps) {
       )}
 
       <input
+        ref={uploadRef}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={async (e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          if (!files.length || busy) return
+          const take = files.slice(0, p.left)
+          setBusy(true)
+          let added = 0
+          try {
+            for (const f of take) {
+              try {
+                await afterCapture(await compressFile(f), added)
+                added++
+              } catch {
+                /* skip a file the phone can't read */
+              }
+            }
+          } finally {
+            setBusy(false)
+          }
+          const skipped = files.length - added
+          if (skipped > 0)
+            setToast({
+              key: Date.now(),
+              text:
+                added === 0
+                  ? "Those photos couldn't be added. Please try again."
+                  : `Added ${added}. ${files.length > p.left ? `Only ${p.left} photos were left for this event.` : `${skipped} couldn't be read.`}`,
+            })
+        }}
+      />
+
+      <input
         ref={fileRef}
         type="file"
         accept="image/*"
@@ -787,6 +829,15 @@ function VoiceRow({ voice, disabled }: { voice: ReturnType<typeof useRecorder>; 
         {voice.state === 'denied' ? "The microphone is blocked. Allow it in your browser to record." : `Up to ${VOICE_LIMIT} seconds`}
       </span>
     </div>
+  )
+}
+
+function UploadIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="15" rx="2.5" />
+      <path d="M8 13l3 3 5-6" />
+    </svg>
   )
 }
 

@@ -909,3 +909,14 @@ body:has(.camera) { background: var(--plastic-lo); overscroll-behavior: none; }
 .hero-scene-thanks img { max-height: 52vh; max-height: 52dvh; }
 .hero-scene .petals { z-index: 1; }
 .hero-scene::after { z-index: 2; }
+
+/* Add photos from the phone's own gallery */
+.plate-upload {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0 auto;
+  padding: 8px 12px; min-height: 36px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #ffffff26; background: #ffffff12; color: #efe7dc;
+  font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.plate-upload:disabled { opacity: .5; cursor: default; }
+.plate-upload:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+@media (max-width: 360px) { .plate-upload { padding: 7px 10px; font-size: 12px; } }
