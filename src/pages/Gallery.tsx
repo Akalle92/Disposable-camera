@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import JSZip from 'jszip'
-import { DateStamp, DownloadIcon, Garland, MustardField, PrintsArt, Train } from '../art'
+import { DateStamp, DownloadIcon, PrintsArt } from '../art'
+import { APP_NAME } from '../lib/brand'
+import { SCENES } from '../lib/scenes'
 import { buzz } from '../lib/fx'
 import { loadConfig, supabase, type EventRow, type Photo, type Settings } from '../lib/supabase'
 
@@ -31,6 +33,9 @@ export default function Gallery() {
   }, [signedIn])
 
   if (session === undefined || !settings) return <Shell><p className="muted">Loading…</p></Shell>
+  // ?preview=gallery shows the gallery's look with sample prints, no sign-in and no real photos.
+  if (new URLSearchParams(location.search).get('preview') === 'gallery')
+    return <Photos settings={settings} events={events} email="" preview />
   if (!signedIn) return <SignIn title={settings.title} />
   if (viewer === null) return <Shell><p className="muted">Checking your access…</p></Shell>
   if (!viewer)
@@ -127,7 +132,32 @@ function Countdown({ to }: { to: string }) {
   )
 }
 
-function Photos({ settings, events, email }: { settings: Settings; events: EventRow[]; email: string }) {
+const SAMPLE: [string, string, string | null][] = [
+  ['Priya', 'mehendi', 'Gauri’s mehendi is the darkest I’ve ever seen!'],
+  ['Rohan', 'mehendi', null],
+  ['Meera', 'reception', 'Adi finally danced'],
+  ['Sanjay', 'reception', null],
+  ['Ananya', 'wedding', 'Ja Gauri, jee le apni zindagi'],
+  ['Kiran', 'wedding', null],
+]
+
+function samplePhotos(): View[] {
+  return SAMPLE.map(([guest_name, event, note], i) => ({
+    id: `sample-${i}`,
+    guest_name,
+    event,
+    location: null,
+    note,
+    storage_path: '',
+    taken_at: new Date(Date.UTC(2026, 11, 26 + (i >> 1), 12, i * 7)).toISOString(),
+    voice_path: null,
+    voice_seconds: null,
+    url: SCENES[event].src,
+    voiceUrl: null,
+  }))
+}
+
+function Photos({ settings, events, email, preview }: { settings: Settings; events: EventRow[]; email: string; preview?: boolean }) {
   const [photos, setPhotos] = useState<View[] | null>(null)
   const [eventFilter, setEventFilter] = useState('all')
   const [guestFilter, setGuestFilter] = useState('all')
@@ -138,6 +168,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
   const unlocked = new Date(settings.unlock_at).getTime() <= Date.now()
 
   const load = useCallback(async () => {
+    if (preview) return setPhotos(samplePhotos())
     // Trial-run photos are tests: they never show in the gallery.
     const hidden = new Set(events.filter((e) => e.always_visible).map((e) => e.slug))
     const all: Photo[] = []
@@ -164,7 +195,7 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
       chunk.forEach((p, j) => views.push({ ...p, url: data?.[j]?.signedUrl ?? '', voiceUrl: voices.get(p.id) ?? null }))
     }
     setPhotos(views)
-  }, [events])
+  }, [events, preview])
 
   useEffect(() => {
     load().catch(() => setPhotos([]))
@@ -231,13 +262,21 @@ function Photos({ settings, events, email }: { settings: Settings; events: Event
 
   return (
     <Shell wide>
-      <header className="g-band g-field hero-dusk">
-        <Garland />
-        <Train />
-        <MustardField />
+      <header className="g-band g-painted">
+        <div className="g-scene" aria-hidden="true">
+          {eventFilter !== 'all' && SCENES[eventFilter] ? (
+            <img key={eventFilter} className="g-scene-one" src={SCENES[eventFilter].src} alt="" />
+          ) : (
+            <div className="g-scene-strip">
+              {(['mehendi', 'reception', 'wedding'] as const).map((k) => (
+                <img key={k} src={SCENES[k].src} alt="" />
+              ))}
+            </div>
+          )}
+        </div>
         <div className="g-head">
           <div>
-            <p className="eyebrow">{settings.title}</p>
+            <p className="eyebrow">{APP_NAME}</p>
             <h1 className="filmi">Developed photos</h1>
             <p className="hero-line g-line">Ja Gauri, ja. Every frame your guests took is here.</p>
             <p className="muted">
