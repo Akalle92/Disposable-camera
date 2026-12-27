@@ -920,3 +920,29 @@ body:has(.camera) { background: var(--plastic-lo); overscroll-behavior: none; }
 .plate-upload:disabled { opacity: .5; cursor: default; }
 .plate-upload:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
 @media (max-width: 360px) { .plate-upload { padding: 7px 10px; font-size: 12px; } }
+
+/* ===================== Camera controls: zoom, light, timer ===================== */
+.viewfinder { touch-action: none; }
+.viewfinder video { transform-origin: center; transition: scale .12s ease-out; }
+.vf-tools { position: absolute; top: 12px; left: 12px; z-index: 4; display: flex; gap: 8px; }
+.vf-tool, .vf-zoom-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 0; cursor: pointer; font: inherit; font-weight: 700; color: var(--cream);
+  background: #000000a6; backdrop-filter: blur(6px);
+}
+.vf-tool { min-height: 34px; padding: 6px 11px; border-radius: 999px; font-size: 12px; }
+.vf-tool.is-on { background: var(--marigold); color: var(--ink); }
+.vf-zoom {
+  position: absolute; right: 12px; top: 50%; translate: 0 -50%; z-index: 4;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.vf-zoom-btn { width: 40px; height: 40px; border-radius: 50%; font-size: 12px; }
+.vf-zoom-btn.is-on { background: var(--cream); color: var(--ink); }
+.vf-tool:focus-visible, .vf-zoom-btn:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+.vf-countdown {
+  position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none;
+  font-family: var(--print); font-weight: 900; font-size: 120px; color: #fff; text-shadow: 0 6px 30px #000a;
+  animation: count-pop .9s ease-out both;
+}
+@keyframes count-pop { from { opacity: 0; transform: scale(1.6); } 30% { opacity: 1; transform: scale(1); } to { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .vf-countdown { animation: none; } .viewfinder video { transition: none; } }

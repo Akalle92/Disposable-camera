@@ -1,19 +1,23 @@
 const MAX_EDGE = 2048
 
 /** Draws a frame from the viewfinder into a JPEG, at most 2048px on the long edge. */
-export function captureFrame(video: HTMLVideoElement, mirror: boolean): Promise<Blob> {
-  const w = video.videoWidth
-  const h = video.videoHeight
-  const scale = Math.min(1, MAX_EDGE / Math.max(w, h))
+export function captureFrame(video: HTMLVideoElement, mirror: boolean, zoom = 1): Promise<Blob> {
+  // zoom > 1 is digital zoom: keep the centre of the frame, as the viewfinder shows it.
+  const z = Math.max(1, zoom)
+  const sw = video.videoWidth / z
+  const sh = video.videoHeight / z
+  const sx = (video.videoWidth - sw) / 2
+  const sy = (video.videoHeight - sh) / 2
+  const scale = Math.min(1, MAX_EDGE / Math.max(sw, sh))
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
+  canvas.width = Math.round(sw * scale)
+  canvas.height = Math.round(sh * scale)
   const ctx = canvas.getContext('2d')!
   if (mirror) {
     ctx.translate(canvas.width, 0)
     ctx.scale(-1, 1)
   }
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
   return toJpeg(canvas)
 }
 

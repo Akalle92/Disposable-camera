@@ -315,6 +315,16 @@ function CameraScreen(p: CameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
+  const trackRef = useRef<MediaStreamTrack | null>(null)
+  // Zoom: the phone's own lens zoom where the browser offers it, otherwise a digital crop.
+  const [zoom, setZoom] = useState(1)
+  const [zoomCaps, setZoomCaps] = useState<{ hw: boolean; min: number; max: number }>({ hw: false, min: 1, max: 4 })
+  const [torchOk, setTorchOk] = useState(false)
+  const [torch, setTorch] = useState(false)
+  const [timer, setTimer] = useState(false)
+  const [countdown, setCountdown] = useState(0)
+  const pinch = useRef<{ d: number; z: number } | null>(null)
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
   const [flipTurns, setFlipTurns] = useState(0)
   const [camState, setCamState] = useState<'starting' | 'live' | 'fallback'>('starting')
@@ -347,6 +357,15 @@ function CameraScreen(p: CameraProps) {
         const v = videoRef.current!
         v.srcObject = stream
         await v.play()
+        const track = stream.getVideoTracks()[0] ?? null
+        trackRef.current = track
+        type Caps = MediaTrackCapabilities & { zoom?: { min: number; max: number }; torch?: boolean }
+        const caps = (track?.getCapabilities?.() ?? {}) as Caps
+        if (caps.zoom && caps.zoom.max > caps.zoom.min) setZoomCaps({ hw: true, min: caps.zoom.min, max: Math.min(caps.zoom.max, 10) })
+        else setZoomCaps({ hw: false, min: 1, max: 4 })
+        setTorchOk(!!caps.torch)
+        setTorch(false)
+        setZoom(caps.zoom ? Math.max(1, caps.zoom.min) : 1)
         setCamState('live')
       } catch {
         if (!cancelled) setCamState('fallback')
@@ -440,19 +459,58 @@ function CameraScreen(p: CameraProps) {
     })
   }
 
+  const applyZoom = (z: number) => {
+    const next = Math.round(Math.min(zoomCaps.max, Math.max(zoomCaps.min, z)) * 10) / 10
+    setZoom(next)
+    if (zoomCaps.hw) trackRef.current?.applyConstraints({ advanced: [{ zoom: next } as MediaTrackConstraintSet] }).catch(() => {})
+  }
+
+  const toggleTorch = () => {
+    const on = !torch
+    trackRef.current
+      ?.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] })
+      .then(() => setTorch(on))
+      .catch(() => setTorchOk(false))
+  }
+
+  const onPointer = (e: React.PointerEvent, kind: 'down' | 'move' | 'up') => {
+    const map = pointers.current
+    if (kind === 'up') {
+      map.delete(e.pointerId)
+      if (map.size < 2) pinch.current = null
+      return
+    }
+    if (kind === 'down') map.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    else if (map.has(e.pointerId)) map.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (map.size !== 2) return
+    const [a, b] = [...map.values()]
+    const d = Math.hypot(a.x - b.x, a.y - b.y)
+    if (!pinch.current) pinch.current = { d, z: zoom }
+    else applyZoom(pinch.current.z * (d / pinch.current.d))
+  }
+
   const shutter = async () => {
     if (busy || p.left === 0 || !videoRef.current) return
     setBusy(true)
     try {
+      if (timer) {
+        for (const n of [3, 2, 1]) {
+          setCountdown(n)
+          buzz(8)
+          await new Promise((r) => setTimeout(r, 1000))
+        }
+        setCountdown(0)
+      }
       shutterSound()
       buzz(22)
       setFlash((k) => k + 1)
-      const blob = await captureFrame(videoRef.current, facing === 'user')
+      const blob = await captureFrame(videoRef.current, facing === 'user', zoomCaps.hw ? 1 : zoom)
       await wait(260)
       await afterCapture(blob)
     } catch {
       setToast({ key: Date.now(), text: "That photo didn't take. Please try again." })
     } finally {
+      setCountdown(0)
       setBusy(false)
     }
   }
@@ -533,8 +591,46 @@ function CameraScreen(p: CameraProps) {
         </div>
 
       <div className="vf-bezel">
-      <div className={`viewfinder ${camState === 'live' ? 'is-live' : ''}`}>
-        <video ref={videoRef} playsInline muted className={facing === 'user' ? 'mirror' : ''} />
+      <div
+        className={`viewfinder ${camState === 'live' ? 'is-live' : ''}`}
+        onPointerDown={(e) => onPointer(e, 'down')}
+        onPointerMove={(e) => onPointer(e, 'move')}
+        onPointerUp={(e) => onPointer(e, 'up')}
+        onPointerCancel={(e) => onPointer(e, 'up')}
+      >
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className={facing === 'user' ? 'mirror' : ''}
+          style={!zoomCaps.hw && zoom > 1 ? { scale: String(zoom) } : undefined}
+        />
+        {camState === 'live' && (
+          <div className="vf-tools">
+            {torchOk && (
+              <button className={`vf-tool ${torch ? 'is-on' : ''}`} onClick={toggleTorch} aria-pressed={torch} aria-label="Light">
+                <BoltIcon /> {torch ? 'On' : 'Light'}
+              </button>
+            )}
+            <button className={`vf-tool ${timer ? 'is-on' : ''}`} onClick={() => setTimer((t) => !t)} aria-pressed={timer} aria-label="3 second timer">
+              <TimerIcon /> {timer ? '3s' : 'Timer'}
+            </button>
+          </div>
+        )}
+        {camState === 'live' && (
+          <div className="vf-zoom" role="group" aria-label="Zoom">
+            {[1, 2, 3].filter((z) => z <= zoomCaps.max).map((z, _i, all) => {
+              // The button nearest the current zoom is lit and shows the exact value while pinching.
+              const near = all.reduce((b, k) => (Math.abs(zoom - k) < Math.abs(zoom - b) ? k : b), all[0])
+              return (
+                <button key={z} className={`vf-zoom-btn ${near === z ? 'is-on' : ''}`} onClick={() => applyZoom(z)} aria-label={`Zoom ${z} times`}>
+                  {near === z ? `${Number.isInteger(zoom) ? zoom : zoom.toFixed(1)}×` : `${z}×`}
+                </button>
+              )
+            })}
+          </div>
+        )}
+        {countdown > 0 && <div key={countdown} className="vf-countdown" aria-live="assertive">{countdown}</div>}
         <div className="vf-vignette" aria-hidden="true" />
         <div className="vf-corners" aria-hidden="true">
           <span /><span /><span /><span />
@@ -837,6 +933,23 @@ function UploadIcon() {
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="5" width="18" height="15" rx="2.5" />
       <path d="M8 13l3 3 5-6" />
+    </svg>
+  )
+}
+
+function BoltIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />
+    </svg>
+  )
+}
+
+function TimerIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 9v4l2 2M9 2h6" />
     </svg>
   )
 }
